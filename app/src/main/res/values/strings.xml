@@ -1917,6 +1917,8 @@
     <string name="cleanbrowsing_family_dns_desc" translatable="true">Family filter blocks access to all adult, pornographic and explicit sites. It also blocks proxy and VPN domains that could be used to bypass our filters. Mixed content sites (like Reddit) are also blocked. Google, Bing and Youtube are set to the Safe Mode.</string>
     <string name="cleanbrowsing_adult_dns_desc" translatable="true">Adult filter blocks access to all adult, pornographic and explicit sites. It does not block proxy or VPNs, nor mixed-content sites. Sites like Reddit are allowed. Google and Bing are set to the Safe Mode.</string>
     <string name="quad9_dns_desc" translatable="true">Quad9 routes your DNS queries through a secure network of servers around the globe.</string>
+    <string name="aliyun_dns_desc" translatable="true">Alibaba Cloud\'s public DNS. Suited for use in mainland China.</string>
+    <string name="dnspod_dns_desc" translatable="true">Tencent Cloud DNSPod\'s public DNS. Suited for use in mainland China.</string>
 
     <!-- dnscrypt description -->
     <string name="crypt_cleanbrowsing_family_desc" translatable="true">Blocks access to all adult, pornographic and explicit sites. It also blocks proxy and VPN domains that are used to bypass the filters. Mixed content sites (like Reddit) are also blocked. Google, Bing and Youtube are set to the Safe Mode.</string>
@@ -2324,7 +2326,7 @@
     <string name="lockdown_check_all_ok" translatable="false">All checks passed. No conflicts detected.</string>
     <string name="lockdown_check_setting_disabled" translatable="false">Proxy Lockdown is enabled. This setting cannot be changed.</string>
     <string name="lockdown_check_no_proxy" translatable="false">No Proxy Enabled</string>
-    <string name="lockdown_check_no_proxy_desc" translatable="false">No proxy (HTTP, SOCKS5, WireGuard, RPN, or Orbot) is enabled. Lockdown mode will block all traffic.</string>
+    <string name="lockdown_check_no_proxy_desc" translatable="false">No proxy (HTTP, SOCKS5, WireGuard, or Orbot) is enabled. Lockdown mode will block all traffic.</string>
     <string name="lockdown_check_rethink_bypass" translatable="false">Rethink Bypass</string>
     <string name="lockdown_check_rethink_bypass_desc" translatable="false">Rethink is in loopback mode but is set to bypass the proxy. Traffic will not route through Rethink.</string>
 
@@ -2756,10 +2758,6 @@
     <string name="rpn_desc_three" translatable="true">Ad-free browsing</string>
     <string name="rpn_desc_four" translatable="true">Multi-hop • Double encryption</string>
 
-    <!-- ProxySettingsActivity RPN section -->
-    <string name="proxy_rpn_heading" translatable="false">Rethink Proxy Network</string>
-    <string name="proxy_rpn_desc_inactive" translatable="false">Subscribe to route traffic through Rethink servers</string>
-
     <!-- ServerWgConfigDetailActivity live stats card -->
     <string name="lbl_last_handshake" translatable="false">Last Handshake</string>
     <string name="lbl_last_open" translatable="false">Last Reconnect</string>
@@ -2944,8 +2942,6 @@
         <item quantity="other">%d Years</item>
     </plurals>
 
-    <!-- Rethink+ step -->
-    <string name="tour_step_rpn_desc" translatable="false">Go beyond a regular VPN with RPN. Chain countries, relay servers, and private networks to build your own path to the internet with more privacy, flexibility, and control.</string>
     <!-- Label shown in the golden badge strip inside the tooltip card -->
     <string name="tour_premium_badge_label" translatable="false">Premium Feature</string>
 

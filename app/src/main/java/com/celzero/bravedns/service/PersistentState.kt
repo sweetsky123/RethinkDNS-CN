@@ -60,6 +60,7 @@ class PersistentState(context: Context) : SimpleKrate(context), KoinComponent {
         const val NETWORK = "add_all_networks_to_vpn"
         const val NOTIFICATION_ACTION = "notification_action"
         const val DNS_CHANGE = "connected_dns_name"
+        const val DNS_TYPE = "dns_type"
         const val INTERNET_PROTOCOL = "internet_protocol"
         const val PROTOCOL_TRANSLATION = "protocol_translation"
         const val DEFAULT_DNS_SERVER = "default_dns_query"
@@ -102,6 +103,7 @@ class PersistentState(context: Context) : SimpleKrate(context), KoinComponent {
 
         // RPN server-side DNS mode (0=Default, 1=AntiAd, 2=Parental, 3=Security)
         const val RPN_DNS_URL = "rpn_dns_mode"
+        const val RPN_STATE = "rpn_state"
 
         // CSV of DnsMode.tunType values selected in the multi-select DNS filter UI
         // e.g. "default", "privacy,family", "privacy,family,security"
@@ -214,10 +216,16 @@ class PersistentState(context: Context) : SimpleKrate(context), KoinComponent {
     // default: true for play store flavor
     var allowBypass by booleanPref("allow_bypass").withDefault<Boolean>(Utilities.isPlayStoreFlavour())
 
-    // user set among AppConfig.DnsType enum; RETHINK_REMOTE is default which is Rethink-DoH
+    // user set among AppConfig.DnsType enum; RETHINK_REMOTE is default which is Rethink-DoH.
+    // unset until a dns is chosen for the first time, see AppConfig.selectDefaultDnsIfUnset
     var dnsType by
-        intPref("dns_type")
+        intPref(DNS_TYPE)
             .withDefault<Int>(AppConfig.DnsType.RETHINK_REMOTE.type)
+
+    // whether a dns has been chosen on this install, be it by the user or by the app
+    fun isDnsTypeSet(): Boolean {
+        return sharedPreferences.contains(DNS_TYPE)
+    }
 
     // whether the app must attempt to startup on reboot if it was running before shutdown
     var prefAutoStartBootUp by booleanPref("auto_start_on_boot").withDefault<Boolean>(true)
@@ -438,7 +446,7 @@ class PersistentState(context: Context) : SimpleKrate(context), KoinComponent {
     var rpnMode by intPref("rpn_mode").withDefault<Int>(1)
 
     // current rpn state, see enum RpnState
-    var rpnState by intPref("rpn_state").withDefault<Int>(RpnProxyManager.RpnState.DISABLED.id)
+    var rpnState by intPref(RPN_STATE).withDefault<Int>(RpnProxyManager.RpnState.DISABLED.id)
 
     var nwEngExperimentalFeatures by booleanPref("network_engine_experimental").withDefault<Boolean>(false)
 
@@ -871,6 +879,37 @@ class PersistentState(context: Context) : SimpleKrate(context), KoinComponent {
     var blockDnsForUnknownApp by booleanPref("block_dns_for_unknown_app").withDefault<Boolean>(false)
 
     var showRethinkBlockNotification by booleanPref("show_rethink_block_notification").withDefault<Boolean>(true)
+
+    init {
+        // must stay below the property declarations, as it uses them
+        replaceUnreachableDns()
+        disableRpn()
+    }
+
+    /**
+     * Moves saved DNS choices off zero.rethinkdns.com, which is unreachable from mainland China.
+     * They can come from an older install or from a restored backup of the upstream app.
+     */
+    private fun replaceUnreachableDns() {
+        if (defaultDnsUrl == Constants.BLOCK_FREE_DNS_ZERO) {
+            defaultDnsUrl = Constants.ALIDNS_DOH_URL
+        }
+        if (blockFreeDns.endsWith(Constants.BLOCK_FREE_DNS_ZERO)) {
+            blockFreeDns =
+                blockFreeDns.replace(Constants.BLOCK_FREE_DNS_ZERO, Constants.ALIDNS_DOH_URL)
+        }
+    }
+
+    /**
+     * Turns RPN off when the saved state has it on. RPN is unavailable in this distribution and
+     * no screen is left to turn it off. The state can come from an older install, or from a
+     * backup restore that was interrupted before it turned RPN off.
+     */
+    private fun disableRpn() {
+        if (rpnState != RpnProxyManager.RpnState.DISABLED.id) {
+            rpnState = RpnProxyManager.RpnState.DISABLED.id
+        }
+    }
 
     private fun defaultAllowedDnsRecordTypes(): String {
         return setOf(

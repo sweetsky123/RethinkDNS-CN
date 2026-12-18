@@ -265,6 +265,7 @@ class GoVpnAdapter : KoinComponent {
 
         // TODO: should show notification if the transport is not added?
         // now it will fallback to rethink default if the transport is not available in kt to add
+        selectDefaultDnsIfUnset()
         when (appConfig.getDnsType()) {
             AppConfig.DnsType.DOH -> {
                 addDohTransport(Backend.Preferred)
@@ -324,6 +325,16 @@ class GoVpnAdapter : KoinComponent {
         // for other dns types, the block free transport is not added at all, so no need to remove.
         removeBlockFreeTransportIfNeeded()
         Logger.v(LOG_TAG_VPN, "$TAG addTransport done")
+    }
+
+    // on a fresh install the vpn can get here before the app has selected its default dns
+    private suspend fun selectDefaultDnsIfUnset() {
+        try {
+            appConfig.selectDefaultDnsIfUnset()
+        } catch (e: Exception) {
+            // go on with the dns in use; the selection is tried again on the next start
+            Logger.e(LOG_TAG_VPN, "$TAG err selecting the default dns: ${e.message}", e)
+        }
     }
 
     private suspend fun fallbackToRethinkDefault() {
@@ -2025,7 +2036,7 @@ class GoVpnAdapter : KoinComponent {
     private fun newDefaultTransport(url: String): DefaultDNS? {
         val fallbackDns = getDefaultFallbackDns()
         try {
-            // when the url is empty, set the default transport to 9.9.9.9, 2620:fe::fe or
+            // when the url is empty, set the default transport to fallbackDns or
             // null based on the value of SKIP_DEFAULT_DNS_ON_INIT
             if (url.isEmpty()) { // empty url denotes default dns set to none (system dns)
                 if (SKIP_DEFAULT_DNS_ON_INIT && !persistentState.routeRethinkInRethink) {

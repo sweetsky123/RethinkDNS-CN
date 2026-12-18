@@ -11,6 +11,7 @@ package com.celzero.bravedns.net.go
 
 import android.content.Context
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
+import com.celzero.bravedns.R
 import com.celzero.bravedns.data.AppConfig
 import com.celzero.bravedns.database.ConnectionTrackerRepository
 import com.celzero.bravedns.rpnproxy.RpnProxyManager
@@ -19,6 +20,7 @@ import com.celzero.bravedns.service.EventLogger
 import com.celzero.bravedns.service.PersistentState
 import com.celzero.bravedns.service.RethinkBlocklistManager
 import com.celzero.bravedns.service.WireguardManager
+import com.celzero.bravedns.util.Constants
 import com.celzero.firestack.backend.DNSResolver
 import com.celzero.firestack.backend.DNSTransport
 import com.celzero.firestack.backend.Proxies
@@ -30,6 +32,7 @@ import com.celzero.firestack.intra.Tunnel
 import io.mockk.Runs
 import io.mockk.clearAllMocks
 import io.mockk.coEvery
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -60,7 +63,9 @@ import org.objenesis.ObjenesisStd
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.w3c.dom.Element
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -464,6 +469,61 @@ class GoVpnAdapterTest : KoinTest {
     }
 
     @Test
+    fun `companion getIpString pins alidns for doh and dot`() {
+        val aliDnsIps = "223.5.5.5,223.6.6.6"
+        val ctx = contextWithServerTable()
+
+        assertEquals(aliDnsIps, GoVpnAdapter.getIpString(ctx, Constants.ALIDNS_DOH_URL))
+        // dot endpoints are looked up by host, with the tls:// prefix removed
+        assertEquals(aliDnsIps, GoVpnAdapter.getIpString(ctx, "dns.alidns.com"))
+    }
+
+    @Test
+    fun `companion getIpString pins dnspod for doh and dot`() {
+        val dnsPodIps = "1.12.12.12,120.53.53.53"
+        val ctx = contextWithServerTable()
+
+        assertEquals(dnsPodIps, GoVpnAdapter.getIpString(ctx, "https://doh.pub/dns-query"))
+        assertEquals(dnsPodIps, GoVpnAdapter.getIpString(ctx, "dot.pub"))
+    }
+
+    @Test
+    fun `companion getIpString pins every default dns server`() {
+        val ctx = contextWithServerTable()
+
+        Constants.DEFAULT_DNS_LIST.filter { it.url.isNotEmpty() }.forEach {
+            assertTrue(it.name, GoVpnAdapter.getIpString(ctx, it.url).isNotEmpty())
+        }
+    }
+
+    // app resources are not packaged into unit tests, so serve the arrays from the real files
+    private fun contextWithServerTable(): Context {
+        val strings = readResources("servers.xml", "string").associate {
+            it.getAttribute("name") to it.textContent
+        }
+        val arrays = readResources("server_table.xml", "string-array").associate { array ->
+            val items = array.getElementsByTagName("item")
+            array.getAttribute("name") to
+                Array(items.length) {
+                    strings.getValue(items.item(it).textContent.removePrefix("@string/"))
+                }
+        }
+        val ctx = mockk<Context>()
+        every { ctx.resources.getStringArray(R.array.urls) } returns arrays.getValue("urls")
+        every { ctx.resources.getStringArray(R.array.ips) } returns arrays.getValue("ips")
+        return ctx
+    }
+
+    private fun readResources(fileName: String, tag: String): List<Element> {
+        val nodes =
+            DocumentBuilderFactory.newInstance()
+                .newDocumentBuilder()
+                .parse(File("src/main/res/values/$fileName"))
+                .getElementsByTagName(tag)
+        return List(nodes.length) { nodes.item(it) as Element }
+    }
+
+    @Test
     fun `companion replaceHostWithIp replaces host with first ipv4`() {
         assertEquals(
             "https://8.8.8.8/dns-query",
@@ -491,6 +551,32 @@ class GoVpnAdapterTest : KoinTest {
             "http://172.67.70.254/",
             GoVpnAdapter.replaceHostWithIp("http://basic.rethinkdns.com/", "172.67.70.254,104.26.14.30")
         )
+    }
+
+    @Test
+    fun `addTransport selects the default dns before it reads the dns type`() = runTest {
+        val tunnel = mockk<Tunnel>(relaxed = true)
+        every { tunnel.isConnected } returns true
+        every { appConfig.getDnsType() } returns AppConfig.DnsType.SYSTEM_DNS
+
+        newAdapter(tunnel).addTransport()
+
+        coVerifyOrder {
+            appConfig.selectDefaultDnsIfUnset()
+            appConfig.getDnsType()
+        }
+    }
+
+    @Test
+    fun `addTransport goes on when the default dns cannot be selected`() = runTest {
+        val tunnel = mockk<Tunnel>(relaxed = true)
+        every { tunnel.isConnected } returns true
+        every { appConfig.getDnsType() } returns AppConfig.DnsType.SYSTEM_DNS
+        coEvery { appConfig.selectDefaultDnsIfUnset() } throws IllegalStateException("db closed")
+
+        newAdapter(tunnel).addTransport()
+
+        verify { appConfig.getDnsType() }
     }
 
     @Test

@@ -60,6 +60,8 @@ import com.celzero.bravedns.util.PcapMode
 import com.celzero.bravedns.util.Utilities.isAtleastQ
 import com.celzero.firestack.intra.Bridge
 import com.celzero.firestack.settings.Settings
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class AppConfig
 internal constructor(
@@ -80,6 +82,7 @@ internal constructor(
     private val eventLogger: EventLogger
 ) {
     private val braveModeObserver: MutableLiveData<Int> = MutableLiveData()
+    private val defaultDnsMutex = Mutex()
     private var pcapFilePath: String = ""
     private var customSocks5Endpoint: ProxyEndpoint? = null
     private var customHttpEndpoint: ProxyEndpoint? = null
@@ -90,7 +93,8 @@ internal constructor(
 
         private const val ORBOT_DNS = "Orbot"
 
-        const val BOOTSTRAP_DNS_IF_NET_DNS_EMPTY = "9.9.9.9,2620:fe::fe"
+        // AliDNS; plain dns fallback when the device reports no dns servers of its own
+        const val BOOTSTRAP_DNS_IF_NET_DNS_EMPTY = "223.5.5.5,223.6.6.6"
 
         // used to add index to the transport ids added as part of Plus transport
         // for now only DOH, DoT are supported
@@ -759,6 +763,30 @@ internal constructor(
             "DoT endpoint changed",
             "DoT endpoint changed to ${doTEndpoint.name}, prev: $prev"
         )
+    }
+
+    /**
+     * Makes Aliyun DoT the dns on installs that have never had a dns chosen. Those would
+     * otherwise use Rethink DNS, which is unreachable from mainland China. Does nothing once a
+     * dns has been chosen, so it is safe to call on every app start and vpn start.
+     */
+    suspend fun selectDefaultDnsIfUnset() {
+        if (persistentState.isDnsTypeSet()) return
+
+        // the app and the vpn can both get here on a first start; the later one waits
+        defaultDnsMutex.withLock {
+            val endpoint =
+                getAllDefaultDoTEndpoints().firstOrNull { it.url == Constants.ALIDNS_DOT_URL }
+            if (endpoint == null) {
+                Logger.w(LOG_TAG_VPN, "default dot endpoint is missing, dns left unchanged")
+                return
+            }
+            // a dns may have been chosen while waiting for the lock or for the endpoint
+            if (persistentState.isDnsTypeSet()) return
+
+            endpoint.isSelected = true
+            handleDoTChanges(endpoint)
+        }
     }
 
     suspend fun handleODoHChanges(oDoHEndpoint: ODoHEndpoint) {
