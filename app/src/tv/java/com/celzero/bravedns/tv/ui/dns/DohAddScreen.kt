@@ -120,59 +120,13 @@ fun DohAddScreen(navController: NavController? = null) {
                             val epIp = ip.trim()
                             val secure = !skipTlsValidation
                             scope.launch {
-                                var saved = false
-                                try {
-                                    saved = withContext(Dispatchers.IO) {
-                                        val finalName = epName.ifBlank {
-                                            "DoH ${appConfig.getDohCount() + 1}"
-                                        }
-                                        val endpointIp = epIp.takeIf { it.isNotBlank() }
-                                        val endpoint = DoHEndpoint(
-                                            id = 0,
-                                            dohName = finalName,
-                                            dohURL = trimmedUrl,
-                                            dohIp = endpointIp,
-                                            dohExplanation = "",
-                                            isSelected = true,
-                                            isCustom = true,
-                                            isSecure = secure,
-                                            modifiedDataTime = 0,
-                                            latency = 0,
-                                        )
-                                        // identity check; IGNORE-on-insert never
-                                        // conflicts (no unique index beyond the pk)
-                                        val exists = dohDao.getAll().any {
-                                            it.dohName == finalName && it.dohURL == trimmedUrl &&
-                                                it.dohIp == endpointIp && it.isSecure == secure
-                                        }
-                                        if (exists) {
-                                            withContext(Dispatchers.Main) {
-                                                saveError = "Endpoint already exists"
-                                            }
-                                            false
-                                        } else {
-                                            val inserted = appConfig.insertDohEndpoint(endpoint)
-                                                .let { id ->
-                                                    if (id > 0) dohDao.getById(id.toInt()) else null
-                                                }
-                                            if (inserted == null) {
-                                                withContext(Dispatchers.Main) {
-                                                    saveError = "Endpoint already exists"
-                                                }
-                                                false
-                                            } else {
-                                                inserted.isSelected = true
-                                                appConfig.handleDoHChanges(inserted)
-                                                true
-                                            }
-                                        }
-                                    }
+                                val saveErr: String? = try {
+                                    saveDohEndpoint(appConfig, dohDao, epName, epIp, trimmedUrl, secure)
                                 } catch (e: Exception) {
-                                    saveError = e.message ?: "Save failed"
+                                    e.message ?: "Save failed"
                                 }
-                                if (saved) {
-                                    navController?.popBackStack()
-                                }
+                                withContext(Dispatchers.Main) { saveError = saveErr }
+                                if (saveErr == null) { navController?.popBackStack() }
                                 saving = false
                             }
                         }
@@ -189,6 +143,55 @@ fun DohAddScreen(navController: NavController? = null) {
 
 // Same rule as the phone's DohListFragment.checkUrl: https with a
 // domain, a path (at least "/"), and no query or fragment.
+private suspend fun saveDohEndpoint(
+    appConfig: AppConfig,
+    dohDao: DoHEndpointDAO,
+    epName: String,
+    epIp: String,
+    trimmedUrl: String,
+    secure: Boolean
+): String? {
+    return withContext(Dispatchers.IO) {
+        val finalName = epName.ifBlank {
+            "DoH ${appConfig.getDohCount() + 1}"
+        }
+        val endpointIp = epIp.takeIf { it.isNotBlank() }
+        val endpoint = DoHEndpoint(
+            id = 0,
+            dohName = finalName,
+            dohURL = trimmedUrl,
+            dohIp = endpointIp,
+            dohExplanation = "",
+            isSelected = true,
+            isCustom = true,
+            isSecure = secure,
+            modifiedDataTime = 0,
+            latency = 0,
+        )
+        // identity check; IGNORE-on-insert never
+        // conflicts (no unique index beyond the pk)
+        val exists = dohDao.getAll().any {
+            it.dohName == finalName && it.dohURL == trimmedUrl &&
+                it.dohIp == endpointIp && it.isSecure == secure
+        }
+        if (exists) {
+            "Endpoint already exists"
+        } else {
+            val inserted = appConfig.insertDohEndpoint(endpoint)
+                .let { id ->
+                    if (id > 0) dohDao.getById(id.toInt()) else null
+                }
+            if (inserted == null) {
+                "Endpoint already exists"
+            } else {
+                inserted.isSelected = true
+                appConfig.handleDoHChanges(inserted)
+                null
+            }
+        }
+    }
+}
+
 private fun isValidDohUrl(url: String): Boolean {
     return try {
         val parsed = URL(url)
