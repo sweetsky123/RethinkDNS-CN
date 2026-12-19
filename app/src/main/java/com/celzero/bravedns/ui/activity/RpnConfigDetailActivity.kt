@@ -1698,7 +1698,7 @@ class RpnConfigDetailActivity : BaseActivity(R.layout.activity_rpn_config_detail
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         SsidPermissionManager.handlePermissionResult(
-            requestCode, permissions, grantResults, ssidPermissionCallback
+            requestCode, grantResults, ssidPermissionCallback
         )
     }
 

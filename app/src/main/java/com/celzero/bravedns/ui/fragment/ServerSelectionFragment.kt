@@ -2566,7 +2566,7 @@ class ServerSelectionFragment : Fragment(R.layout.fragment_server_selection),
         }
         b.searchBar.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextChange(newText: String?): Boolean {
-                filterServers(newText.orEmpty())
+                filterServers()
                 return true
             }
 
@@ -3074,7 +3074,7 @@ class ServerSelectionFragment : Fragment(R.layout.fragment_server_selection),
     }
 
     /** Re-applies the active filters on search-text changes. */
-    private fun filterServers(query: String) {
+    private fun filterServers() {
         refreshUnselectedList()
     }
 

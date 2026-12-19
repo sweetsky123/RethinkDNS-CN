@@ -75,7 +75,7 @@ class RethinkLocalFileTagRepository(private val rethinkLocalFileTagDao: RethinkL
         return rethinkLocalFileTagDao.getFileTags()
     }
 
-    fun contentGetFileTagById(id: Int): Cursor {
+    fun contentGetFileTagById(): Cursor {
         return rethinkLocalFileTagDao.getFileTags()
     }
 }

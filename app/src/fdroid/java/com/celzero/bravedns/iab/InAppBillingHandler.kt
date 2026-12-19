@@ -194,7 +194,7 @@ object InAppBillingHandler {
         purchase: PurchaseDetail
     ): PurchaseDetail = purchase
 
-    fun getProductType(purchase: com.android.billingclient.api.Purchase, pt: String? = null): String {
+    fun getProductType(): String {
         return PRODUCT_TYPE_SUBS
     }
 

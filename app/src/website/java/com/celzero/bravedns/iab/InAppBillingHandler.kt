@@ -740,7 +740,7 @@ object InAppBillingHandler : KoinComponent {
                                                     }
                                                     if (didResult.errorCode == 409) {
                                                         loge(mname, "createOrRegisterDid 409 conflict for accountId-len=${accountId.length}")
-                                                        handleConflict409(ServerApiError.Operation.CUSTOMER, accountId, "", "", "", null)
+                                                        handleConflict409(ServerApiError.Operation.CUSTOMER, accountId, "", "", null)
                                                         return@forEach
                                                     }
                                                     deviceId = didResult.deviceId.takeIf { it.isNotBlank() }
@@ -1331,7 +1331,6 @@ object InAppBillingHandler : KoinComponent {
                         handleConflict409(
                             ServerApiError.Operation.ACKNOWLEDGE,
                             effectiveAccountId,
-                            deviceId,
                             sub.purchaseToken,
                             skuForType(ProductType.INAPP),
                             "Conflict: 409"
@@ -1574,7 +1573,7 @@ object InAppBillingHandler : KoinComponent {
             }
             didResult.errorCode == 409 -> {
                 loge(mname, "409 conflict on device re-registration for cid=${cid.take(8)}; surfacing conflict error")
-                handleConflict409(ServerApiError.Operation.DEVICE, cid, "", "", "", "Conflict: 409")
+                handleConflict409(ServerApiError.Operation.DEVICE, cid, "", "", "Conflict: 409")
             }
             else -> {
                 loge(mname, "device re-registration failed (code=${didResult.errorCode}) for cid=${cid.take(8)}; non-fatal")
@@ -3002,7 +3001,7 @@ object InAppBillingHandler : KoinComponent {
             }
             is RefreshIdentityResult.Conflict     -> {
                 loge(mname, "409 conflict on account ID resolution; surfacing conflict error")
-                handleConflict409(ServerApiError.Operation.CUSTOMER, "", "", "", "", null)
+                handleConflict409(ServerApiError.Operation.CUSTOMER, "", "", "", null)
                 ""
             }
             is RefreshIdentityResult.Failure      -> {
@@ -3034,7 +3033,7 @@ object InAppBillingHandler : KoinComponent {
             }
             is RefreshIdentityResult.Conflict -> {
                 loge(mname, "409 conflict on device ID resolution; surfacing conflict error")
-                handleConflict409(ServerApiError.Operation.CUSTOMER, "", "", "", "", null)
+                handleConflict409(ServerApiError.Operation.CUSTOMER, "", "", "", null)
                 ""
             }
             is RefreshIdentityResult.Failure -> {
@@ -3084,7 +3083,7 @@ object InAppBillingHandler : KoinComponent {
             }
             is RefreshIdentityResult.Conflict -> {
                 loge(mname, "409 conflict from identity resolution; surfacing conflict error")
-                handleConflict409(ServerApiError.Operation.CUSTOMER, "", "", "", "", null)
+                handleConflict409(ServerApiError.Operation.CUSTOMER, "", "", "", null)
                 Pair("", "")
             }
             is RefreshIdentityResult.Failure -> {
@@ -3190,7 +3189,6 @@ object InAppBillingHandler : KoinComponent {
     private suspend fun handleConflict409(
         operation: ServerApiError.Operation,
         accountId: String,
-        deviceId: String,
         purchaseToken: String,
         sku: String,
         serverMsg: String?
@@ -3509,7 +3507,7 @@ object InAppBillingHandler : KoinComponent {
                 return@withContext res
             }
             is PurchaseMutationResult.Conflict ->
-                return@withContext handleConflict409(ServerApiError.Operation.CANCEL, accountId, deviceId, purchaseToken, productId, res.message).toMutationResult()
+                return@withContext handleConflict409(ServerApiError.Operation.CANCEL, accountId, purchaseToken, productId, res.message).toMutationResult()
             is PurchaseMutationResult.Failure -> return@withContext res
             is PurchaseMutationResult.Success -> { /* server accepted; update local state below */ }
         }
@@ -3550,7 +3548,7 @@ object InAppBillingHandler : KoinComponent {
                 return@withContext res
             }
             is PurchaseMutationResult.Conflict ->
-                return@withContext handleConflict409(ServerApiError.Operation.REVOKE, accountId, deviceId, purchaseToken, productId, res.message).toMutationResult()
+                return@withContext handleConflict409(ServerApiError.Operation.REVOKE, accountId, purchaseToken, productId, res.message).toMutationResult()
             is PurchaseMutationResult.Failure -> return@withContext res
             is PurchaseMutationResult.Success -> { /* server accepted; update local state below */ }
         }
@@ -3633,7 +3631,7 @@ object InAppBillingHandler : KoinComponent {
                     return@withContext res
                 }
                 is PurchaseMutationResult.Conflict ->
-                    return@withContext handleConflict409(ServerApiError.Operation.CANCEL, accountId, deviceId, purchaseToken, sku, res.message).toMutationResult()
+                    return@withContext handleConflict409(ServerApiError.Operation.CANCEL, accountId, purchaseToken, sku, res.message).toMutationResult()
                 is PurchaseMutationResult.Failure -> return@withContext res
                 is PurchaseMutationResult.Success -> { /* server accepted; update local state below */ }
             }
@@ -3659,7 +3657,7 @@ object InAppBillingHandler : KoinComponent {
                     return@withContext res
                 }
                 is PurchaseMutationResult.Conflict ->
-                    return@withContext handleConflict409(ServerApiError.Operation.REVOKE, accountId, deviceId, purchaseToken, sku, res.message).toMutationResult()
+                    return@withContext handleConflict409(ServerApiError.Operation.REVOKE, accountId, purchaseToken, sku, res.message).toMutationResult()
                 is PurchaseMutationResult.Failure -> return@withContext res
                 is PurchaseMutationResult.Success -> { /* server accepted; update local state below */ }
             }
@@ -3708,7 +3706,7 @@ object InAppBillingHandler : KoinComponent {
             is QueryEntitlementResult.Conflict -> {
                 loge(mname, "queryEntitlement 409 conflict for token=${pt.take(8)}")
                 handleConflict409(
-                    ServerApiError.Operation.ACKNOWLEDGE, accountId, deviceId,
+                    ServerApiError.Operation.ACKNOWLEDGE, accountId,
                     pt, skuForType(purchase.productType), "Conflict: 409"
                 )
                 // Fail-safe: conflict error must not expire a locally-valid purchase.
@@ -3769,7 +3767,7 @@ object InAppBillingHandler : KoinComponent {
             if (payload == BillingBackendClient.ACK_MARKER_CONFLICT) {
                 loge(mname, "acknowledgePurchaseFromServer 409: acc=${accountId.take(8)}, prod=$productType, token=${purchaseToken.take(8)}")
                 handleConflict409(
-                    ServerApiError.Operation.ACKNOWLEDGE, accountId, deviceId,
+                    ServerApiError.Operation.ACKNOWLEDGE, accountId,
                     purchaseToken, skuForType(productType), payload
                 )
             }

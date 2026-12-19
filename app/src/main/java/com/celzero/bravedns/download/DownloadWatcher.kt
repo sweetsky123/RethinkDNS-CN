@@ -67,7 +67,7 @@ class DownloadWatcher(val context: Context, workerParameters: WorkerParameters) 
         const val SUCCESS = 1
         const val FAILURE = 2
 
-        fun classify(status: Int, reason: Int): Int {
+        fun classify(status: Int): Int {
             return when (status) {
                 DownloadManager.STATUS_SUCCESSFUL -> SUCCESS
                 DownloadManager.STATUS_FAILED -> FAILURE
@@ -192,7 +192,7 @@ class DownloadWatcher(val context: Context, workerParameters: WorkerParameters) 
                         downloadedBytes += downloaded
                     }
 
-                    when (Interpreter.classify(status, reason)) {
+                    when (Interpreter.classify(status)) {
                         Interpreter.SUCCESS -> {
                             downloadIdsIterator.remove()
                         }

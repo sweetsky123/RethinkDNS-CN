@@ -23,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -50,7 +49,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun AppDetailScreen(uid: Int, navController: NavController? = null) {
+fun AppDetailScreen(uid: Int) {
     val scope = rememberCoroutineScope()
 
     // Backed by the app-list LiveData so rule writes (which post a fresh

@@ -243,7 +243,7 @@ class LogActivityIntervalBottomSheet : BaseBottomSheetDialogFragment() {
             }
             // a preset change while this query was pending superseded it
             if (gen != requestGeneration) return@launch
-            render(window, result)
+            render(result)
         }
     }
 
@@ -321,7 +321,7 @@ class LogActivityIntervalBottomSheet : BaseBottomSheetDialogFragment() {
             .take(AppActivityAdapter.MAX_CHILD_ROWS)
     }
 
-    private fun render(window: LogActivityWindow, d: SheetData) {
+    private fun render(d: SheetData) {
         if (!isAdded || _binding == null) return
 
         b.bsLaiBlockedCount.text = d.counts.blocked.toString()
