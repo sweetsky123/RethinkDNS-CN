@@ -34,6 +34,13 @@ coroutines:
     active: false
 
 
+naming:
+  # Jetpack Compose composables are PascalCase by convention.
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ['Composable']
+
+
 complexity:
   TooManyFunctions:
     active: false

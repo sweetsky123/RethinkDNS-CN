@@ -417,9 +417,7 @@ object RpnProxyManager : KoinComponent {
         }
 
         // no need to check the state, as user can manually deactivate RPN
-        persistentState.rpnState = RpnState.DISABLED.id
-        // re-publish the proxy-card label so observers pick up the transition
-        persistentState.updateProxyStatus()
+        setRpnState(RpnState.DISABLED)
     }
 
     /**
@@ -533,9 +531,7 @@ object RpnProxyManager : KoinComponent {
         }
 
         try {
-            persistentState.rpnState = RpnState.ENABLED.id
-            // re-publish the proxy-card label so observers pick up the transition
-            persistentState.updateProxyStatus()
+            setRpnState(RpnState.ENABLED)
             Logger.i(
                 LOG_TAG_PROXY,
                 "$TAG; activateRpn: rpn activated, mode: ${rpnMode()}, product: ${purchase.productId}"
@@ -543,8 +539,7 @@ object RpnProxyManager : KoinComponent {
         } catch (e: Exception) {
             Logger.e(LOG_TAG_PROXY, "$TAG; activateRpn: error activating RPN: ${e.message}", e)
             // Rollback on error
-            persistentState.rpnState = RpnState.DISABLED.id
-            persistentState.updateProxyStatus()
+            setRpnState(RpnState.DISABLED)
             throw e
         }
     }

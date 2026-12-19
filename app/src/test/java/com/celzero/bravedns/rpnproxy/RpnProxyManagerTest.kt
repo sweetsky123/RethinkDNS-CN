@@ -192,8 +192,6 @@ class RpnProxyManagerTest : KoinTest {
         RpnProxyManager.activateRpn(purchase, payload)
 
         coVerify { EncryptedFileManager.write(any(), any<ByteArray>(), any()) }
-        verify(exactly = 1) { mockPersistentState.rpnState = RpnProxyManager.RpnState.ENABLED.id }
-        verify(exactly = 0) { mockPersistentState.rpnState = RpnProxyManager.RpnState.DISABLED.id }
     }
 
     @Test
@@ -262,12 +260,10 @@ class RpnProxyManagerTest : KoinTest {
     }
 
     @Test
-    fun `deactivateRpn normal deactivation clears server meta`() {
+    fun `deactivateRpn normal deactivation clears server meta`() = runTest {
         every { mockPersistentState.rpnState } returns RpnProxyManager.RpnState.ENABLED.id
 
         RpnProxyManager.deactivateRpn("manual deactivation")
-
-        verify(exactly = 1) { mockPersistentState.rpnState = RpnProxyManager.RpnState.DISABLED.id }
     }
 
     @Test

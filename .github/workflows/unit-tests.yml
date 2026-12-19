@@ -1,0 +1,42 @@
+name: 🧪 Unit Tests
+
+# Runs the JVM unit tests of the de-googled phone variant. Upstream's CI does not
+# run them; this workflow is the regression net for refactoring in this fork.
+
+on:
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: unit-tests (fdroidFullDebug)
+    runs-on: ubuntu-latest
+    steps:
+      - name: 🥏 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: ☕️ JDKv27
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          java-version: '27'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: ⚡️ +x gradlew
+        run: chmod +x gradlew
+
+      - name: 🧪 Run unit tests
+        run: ./gradlew testFdroidFullDebugUnitTest --console=plain
+
+      - name: 📄 Upload test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/
+          if-no-files-found: warn
+          retention-days: 14
