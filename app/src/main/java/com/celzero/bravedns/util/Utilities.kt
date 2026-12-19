@@ -705,7 +705,7 @@ object Utilities {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
     }
 
-    fun isAtleastO_MR1(): Boolean {
+    fun isAtleastOMr1(): Boolean {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
     }
 

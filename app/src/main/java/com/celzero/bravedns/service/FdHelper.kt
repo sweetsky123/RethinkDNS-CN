@@ -23,7 +23,7 @@ import android.system.OsConstants
 import com.celzero.bravedns.service.FdHelper.fcntlGetInt
 import com.celzero.bravedns.service.FdHelper.fcntlSetInt
 import com.celzero.bravedns.service.FdHelper.makeBlocking
-import com.celzero.bravedns.util.Utilities.isAtleastO_MR1
+import com.celzero.bravedns.util.Utilities.isAtleastOMr1
 import java.io.FileDescriptor
 import java.lang.reflect.Field
 
@@ -158,7 +158,7 @@ internal object FdHelper {
             return   // already blocking nothing to do
         }
 
-        val blockingFlags = if (isAtleastO_MR1()) {
+        val blockingFlags = if (isAtleastOMr1()) {
             currentFlags and OsConstants.O_NONBLOCK.inv() and OsConstants.O_CLOEXEC.inv()
         } else {
             currentFlags and OsConstants.O_NONBLOCK.inv()
