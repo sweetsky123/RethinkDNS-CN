@@ -197,10 +197,7 @@ class AntiCensorshipActivity : BaseActivity(R.layout.activity_anti_censorship) {
         }
 
         b.acNeverSplitRl.setOnClickListener {
-            // Only toggle if not already checked
-            if (!b.acRadioNeverSplit.isChecked) {
-                b.acRadioNeverSplit.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioNeverSplit.isChecked }, { b.acRadioNeverSplit.isChecked = true }, lockdownGuarded = false)
         }
 
         b.acRadioSplitAuto.setOnCheckedChangeListener { _: CompoundButton, isSelected: Boolean ->
@@ -224,54 +221,23 @@ class AntiCensorshipActivity : BaseActivity(R.layout.activity_anti_censorship) {
         }
 
         b.acTcpProxyRl.setOnClickListener {
-            // Only toggle if not already checked
-            if (!b.acRadioTcpProxy.isChecked) {
-                b.acRadioTcpProxy.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioTcpProxy.isChecked }, { b.acRadioTcpProxy.isChecked = true }, lockdownGuarded = false)
         }
 
         b.acSplitAutoRl.setOnClickListener {
-            if (persistentState.wgGlobalLockdown) {
-                Utilities.showToastUiCentered(this, getString(R.string.lockdown_check_setting_disabled), Toast.LENGTH_SHORT)
-                return@setOnClickListener
-            }
-            // Only toggle if not already checked
-            if (!b.acRadioSplitAuto.isChecked) {
-                b.acRadioSplitAuto.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioSplitAuto.isChecked }, { b.acRadioSplitAuto.isChecked = true })
         }
 
         b.acSplitTcpRl.setOnClickListener {
-            if (persistentState.wgGlobalLockdown) {
-                Utilities.showToastUiCentered(this, getString(R.string.lockdown_check_setting_disabled), Toast.LENGTH_SHORT)
-                return@setOnClickListener
-            }
-            // Only toggle if not already checked
-            if (!b.acRadioSplitTcp.isChecked) {
-                b.acRadioSplitTcp.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioSplitTcp.isChecked }, { b.acRadioSplitTcp.isChecked = true })
         }
 
         b.acSplitTlsRl.setOnClickListener {
-            if (persistentState.wgGlobalLockdown) {
-                Utilities.showToastUiCentered(this, getString(R.string.lockdown_check_setting_disabled), Toast.LENGTH_SHORT)
-                return@setOnClickListener
-            }
-            // Only toggle if not already checked
-            if (!b.acRadioSplitTls.isChecked) {
-                b.acRadioSplitTls.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioSplitTls.isChecked }, { b.acRadioSplitTls.isChecked = true })
         }
 
         b.acDesyncRl.setOnClickListener {
-            if (persistentState.wgGlobalLockdown) {
-                Utilities.showToastUiCentered(this, getString(R.string.lockdown_check_setting_disabled), Toast.LENGTH_SHORT)
-                return@setOnClickListener
-            }
-            // Only toggle if not already checked
-            if (!b.acRadioDesync.isChecked) {
-                b.acRadioDesync.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioDesync.isChecked }, { b.acRadioDesync.isChecked = true })
         }
 
         b.acRadioRetryWithSplit.setOnCheckedChangeListener { _: CompoundButton, isSelected: Boolean ->
@@ -287,32 +253,30 @@ class AntiCensorshipActivity : BaseActivity(R.layout.activity_anti_censorship) {
         }
 
         b.acRetryWithSplitRl.setOnClickListener {
-            if (persistentState.wgGlobalLockdown) {
-                Utilities.showToastUiCentered(this, getString(R.string.lockdown_check_setting_disabled), Toast.LENGTH_SHORT)
-                return@setOnClickListener
-            }
-            // Only toggle if not already checked
-            if (!b.acRadioRetryWithSplit.isChecked) {
-                b.acRadioRetryWithSplit.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioRetryWithSplit.isChecked }, { b.acRadioRetryWithSplit.isChecked = true })
         }
 
         b.acRetryNeverRl.setOnClickListener {
-            // Only toggle if not already checked
-            if (!b.acRadioNeverRetry.isChecked) {
-                b.acRadioNeverRetry.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioNeverRetry.isChecked }, { b.acRadioNeverRetry.isChecked = true }, lockdownGuarded = false)
         }
 
         b.acRetryAfterSplitRl.setOnClickListener {
-            if (persistentState.wgGlobalLockdown) {
-                Utilities.showToastUiCentered(this, getString(R.string.lockdown_check_setting_disabled), Toast.LENGTH_SHORT)
-                return@setOnClickListener
-            }
-            // Only toggle if not already checked
-            if (!b.acRadioRetryAfterSplit.isChecked) {
-                b.acRadioRetryAfterSplit.isChecked = true
-            }
+            toggleRadioRow({ b.acRadioRetryAfterSplit.isChecked }, { b.acRadioRetryAfterSplit.isChecked = true })
+        }
+    }
+
+    private fun toggleRadioRow(
+        isChecked: () -> Boolean,
+        setChecked: () -> Unit,
+        lockdownGuarded: Boolean = true
+    ) {
+        if (lockdownGuarded && persistentState.wgGlobalLockdown) {
+            Utilities.showToastUiCentered(this, getString(R.string.lockdown_check_setting_disabled), Toast.LENGTH_SHORT)
+            return
+        }
+        // Only toggle if not already checked
+        if (!isChecked()) {
+            setChecked()
         }
     }
 
