@@ -1335,7 +1335,7 @@ class TunnelSettingsActivity : BaseActivity(R.layout.activity_tunnel_settings) {
         }
     }
 
-    private fun applyConflictFix(check: LockdownCheckItem, proxiesRemoved: Boolean): Boolean {
+    private suspend fun applyConflictFix(check: LockdownCheckItem, proxiesRemoved: Boolean): Boolean {
         when (check.type) {
             CheckType.SYSTEM_DNS, CheckType.DNS_PROXY -> {
                 appConfig.enableRethinkDnsPlus()
