@@ -40,7 +40,7 @@ import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import kotlin.enums.enumEntries
 
-class RetrofitManager {
+class RetrofitManager private constructor() {
 
     companion object {
         private const val CONNECT_TIMEOUT_MINUTES = 1L

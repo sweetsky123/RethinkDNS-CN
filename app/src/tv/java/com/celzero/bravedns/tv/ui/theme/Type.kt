@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
  * scale — noticeably larger than the phone defaults — so everything is
  * readable from a couch.
  */
-object TvType {
+private object TvType {
     val DisplayLarge = TextStyle(
         fontWeight = FontWeight.Bold,
         fontSize = 60.sp,

@@ -458,7 +458,7 @@ internal constructor(
                 Logger.crash(
                     LOG_TAG_VPN,
                     "invalid brave mode: ${persistentState.braveMode}",
-                    Exception()
+                    Exception("invalid brave mode")
                 )
                 TunDnsMode.NONE
             }

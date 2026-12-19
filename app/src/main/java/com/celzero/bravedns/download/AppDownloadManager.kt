@@ -441,11 +441,11 @@ class AppDownloadManager(
         val downloadIds = LongArray(ONDEVICE_BLOCKLISTS_ADM.count())
         val enqueued = mutableListOf<Long>()
         var enqueueFailed = false
-        ONDEVICE_BLOCKLISTS_ADM.forEachIndexed { i, it ->
-            val fileName = it.filename
+        ONDEVICE_BLOCKLISTS_ADM.forEachIndexed { i, metadata ->
+            val fileName = metadata.filename
             // url: https://dl.rethinkdns.com/update/blocklists?tstamp=1696197375609&vcode=33
-            Logger.d(LOG_TAG_DOWNLOAD, "v: ($timestamp), f: $fileName, u: ${it.url}")
-            val id = enqueueDownload(it.url, fileName, timestamp.toString())
+            Logger.d(LOG_TAG_DOWNLOAD, "v: ($timestamp), f: $fileName, u: ${metadata.url}")
+            val id = enqueueDownload(metadata.url, fileName, timestamp.toString())
             if (id == INVALID_DOWNLOAD_ID) {
                 enqueueFailed = true
                 return@forEachIndexed

@@ -15,7 +15,7 @@
  */
 package com.celzero.bravedns.download
 
-class DownloadConstants {
+class DownloadConstants private constructor() {
 
     companion object {
         const val OUTPUT_FILES = "FILES_OUTPUT"

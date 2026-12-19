@@ -288,11 +288,7 @@ class RethinkListFragment : Fragment(R.layout.fragment_rethink_list) {
                     Logger.LOG_TAG_DOWNLOAD,
                     "WorkManager state: ${workInfo.state} for ${RemoteBlocklistCoordinator.REMOTE_DOWNLOAD_WORKER}"
                 )
-                if (
-                    WorkInfo.State.ENQUEUED == workInfo.state ||
-                        WorkInfo.State.RUNNING == workInfo.state
-                ) {
-                } else if (WorkInfo.State.SUCCEEDED == workInfo.state) {
+                if (WorkInfo.State.SUCCEEDED == workInfo.state) {
                     hideProgress()
                     onDownloadSuccess()
                     workManager.pruneWork()
@@ -309,7 +305,6 @@ class RethinkListFragment : Fragment(R.layout.fragment_rethink_list) {
                     )
                     workManager.pruneWork()
                     workManager.cancelAllWorkByTag(LocalBlocklistCoordinator.CUSTOM_DOWNLOAD)
-                } else {
                 }
             }
 

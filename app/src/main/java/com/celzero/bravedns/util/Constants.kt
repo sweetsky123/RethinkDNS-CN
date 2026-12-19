@@ -18,7 +18,7 @@ package com.celzero.bravedns.util
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class Constants {
+class Constants private constructor() {
 
     companion object {
         // on-device blocklist download path

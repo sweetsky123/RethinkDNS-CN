@@ -68,9 +68,9 @@ object TvSpacing {
 object TvSizes {
     // Focus-scale behavior for clickable surfaces. TV-material's
     // default grows 1.0 → 1.1; the expressive direction is subtler.
-    val FocusScaleDown = 1f
-    val FocusScaleUp = 1.06f
-    val PressedScale = 0.97f
+    const val FocusScaleDown = 1f
+    const val FocusScaleUp = 1.06f
+    const val PressedScale = 0.97f
 
     // Repeated component dimensions.
     val RailWidth = 232.dp

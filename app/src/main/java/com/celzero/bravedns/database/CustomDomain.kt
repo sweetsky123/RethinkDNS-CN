@@ -96,6 +96,7 @@ class CustomDomain : Serializable {
 
     companion object {
         private const val CURRENT_VERSION: Long = 1L
+        private const val serialVersionUID: Long = 1L
 
         fun getCurrentVersion(): Long {
             return CURRENT_VERSION
