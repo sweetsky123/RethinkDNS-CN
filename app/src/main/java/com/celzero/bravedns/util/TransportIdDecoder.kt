@@ -46,7 +46,19 @@ object TransportIdDecoder {
     fun decodeTransport(rawId: String): String {
         val id = rawId.removePrefix(Backend.CT)
         val cacheSuffix = if (rawId.startsWith(Backend.CT)) " (cached)" else ""
-        val base = when {
+        return transportLabel(id) + cacheSuffix
+    }
+
+    private fun transportLabel(id: String): String {
+        val known = knownTransportLabel(id)
+        if (known != null) return known
+        if (id.startsWith(ProxyManager.ID_WG_BASE, ignoreCase = true)) return "WireGuard tunnel DNS ($id)"
+        if (id.startsWith(Backend.RpnWin, ignoreCase = true)) return "Rethink Plus proxy DNS (WIN)"
+        return id
+    }
+
+    private fun knownTransportLabel(id: String): String? {
+        return when {
             id == Backend.Preferred -> "Rethink DNS (preferred resolver)"
             id == Backend.Plus -> "Rethink Plus / Smart DNS"
             id == Backend.BlockFree -> "Block-free resolver (bypasses blocklists)"
@@ -57,11 +69,8 @@ object TransportIdDecoder {
             id == Backend.Fixed -> "Fixed-IP synthesis (split DNS)"
             id == Backend.Goos -> "GoOS resolver"
             id == Backend.Bootstrap -> "Bootstrap resolver"
-            id.startsWith(ProxyManager.ID_WG_BASE, ignoreCase = true) -> "WireGuard tunnel DNS ($id)"
-            id.startsWith(Backend.RpnWin, ignoreCase = true) -> "Rethink Plus proxy DNS (WIN)"
-            else -> id
+            else -> null
         }
-        return base + cacheSuffix
     }
 
     // single proxy token, e.g. "Base", "wg1", "S5:Base", "ORBOT"
