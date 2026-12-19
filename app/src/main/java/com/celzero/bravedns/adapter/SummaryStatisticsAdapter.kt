@@ -489,68 +489,49 @@ class SummaryStatisticsAdapter(
                     R.drawable.ic_right_arrow_white
                 }
             )
-            itemBinding.ssContainer.setOnClickListener {
-                when (type) {
-                    SummaryStatisticsType.TOP_ACTIVE_CONNS -> {
-                        startAppInfoActivity(appConnection)
+            itemBinding.ssContainer.setOnClickListener { onRowClick(appConnection) }
+        }
+
+        private fun onRowClick(appConnection: AppConnection) {
+            when (type) {
+                SummaryStatisticsType.TOP_ACTIVE_CONNS -> startAppInfoActivity(appConnection)
+                SummaryStatisticsType.MOST_CONNECTED_APPS, SummaryStatisticsType.MOST_BLOCKED_APPS ->
+                    onAppRowClick(appConnection)
+                SummaryStatisticsType.MOST_CONNECTED_ASN ->
+                    startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.ASN)
+                SummaryStatisticsType.MOST_BLOCKED_ASN ->
+                    startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.ASN, true)
+                SummaryStatisticsType.MOST_CONTACTED_DOMAINS ->
+                    startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.DOMAIN)
+                SummaryStatisticsType.MOST_BLOCKED_DOMAINS -> onBlockedDomainsClick(appConnection)
+                SummaryStatisticsType.MOST_BLOCKED_BLOCKLISTS ->
+                    startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.BLOCKLIST, true)
+                SummaryStatisticsType.MOST_CONTACTED_IPS ->
+                    startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.IP)
+                SummaryStatisticsType.MOST_BLOCKED_IPS ->
+                    startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.IP, true)
+                SummaryStatisticsType.MOST_CONTACTED_COUNTRIES ->
+                    startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.FLAG)
+            }
+        }
+
+        private fun onAppRowClick(appConnection: AppConnection) {
+            io {
+                if (isUnknownApp(appConnection)) {
+                    uiCtx {
+                        showNetworkLogs(appConnection, type)
                     }
-                    SummaryStatisticsType.MOST_CONNECTED_APPS -> {
-                        io {
-                            if (isUnknownApp(appConnection)) {
-                                uiCtx {
-                                    showNetworkLogs(
-                                        appConnection,
-                                        SummaryStatisticsType.MOST_CONNECTED_APPS
-                                    )
-                                }
-                            } else {
-                                uiCtx { startAppInfoActivity(appConnection) }
-                            }
-                        }
-                    }
-                    SummaryStatisticsType.MOST_BLOCKED_APPS -> {
-                        io {
-                            if (isUnknownApp(appConnection)) {
-                                uiCtx {
-                                    showNetworkLogs(
-                                        appConnection,
-                                        SummaryStatisticsType.MOST_BLOCKED_APPS
-                                    )
-                                }
-                            } else {
-                                uiCtx { startAppInfoActivity(appConnection) }
-                            }
-                        }
-                    }
-                    SummaryStatisticsType.MOST_CONNECTED_ASN -> {
-                        startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.ASN)
-                    }
-                    SummaryStatisticsType.MOST_BLOCKED_ASN -> {
-                        startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.ASN, true)
-                    }
-                    SummaryStatisticsType.MOST_CONTACTED_DOMAINS -> {
-                        startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.DOMAIN)
-                    }
-                    SummaryStatisticsType.MOST_BLOCKED_DOMAINS -> {
-                        if (uid != Constants.INVALID_UID) {
-                            showDomainRulesBottomSheet(appConnection)
-                        } else {
-                            startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.DOMAIN, true)
-                        }
-                    }
-                    SummaryStatisticsType.MOST_BLOCKED_BLOCKLISTS -> {
-                        startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.BLOCKLIST, true)
-                    }
-                    SummaryStatisticsType.MOST_CONTACTED_IPS -> {
-                        startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.IP)
-                    }
-                    SummaryStatisticsType.MOST_BLOCKED_IPS -> {
-                        startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.IP, true)
-                    }
-                    SummaryStatisticsType.MOST_CONTACTED_COUNTRIES -> {
-                        startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.FLAG)
-                    }
+                } else {
+                    uiCtx { startAppInfoActivity(appConnection) }
                 }
+            }
+        }
+
+        private fun onBlockedDomainsClick(appConnection: AppConnection) {
+            if (uid != Constants.INVALID_UID) {
+                showDomainRulesBottomSheet(appConnection)
+            } else {
+                startDomainConnectionsActivity(appConnection, DomainConnectionsActivity.InputType.DOMAIN, true)
             }
         }
 
