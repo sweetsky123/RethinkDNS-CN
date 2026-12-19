@@ -318,12 +318,7 @@ class CustomLanIpDialog(
             val newDnsV6 = combineIpAndPrefix(dnsV6, dnsV6Prefix)
 
             // Check if any IP values have changed
-            val ipValuesChanged = newGatewayV4 != persistentState.customLanGatewayIpv4 ||
-                    newGatewayV6 != persistentState.customLanGatewayIpv6 ||
-                    newRouterV4 != persistentState.customLanRouterIpv4 ||
-                    newRouterV6 != persistentState.customLanRouterIpv6 ||
-                    newDnsV4 != persistentState.customLanDnsIpv4 ||
-                    newDnsV6 != persistentState.customLanDnsIpv6
+            val ipValuesChanged = manualIpsChanged(newGatewayV4, newGatewayV6, newRouterV4, newRouterV6, newDnsV4, newDnsV6)
 
             // Check if mode changed
             val modeChanged = initialMode != currentMode
@@ -353,6 +348,19 @@ class CustomLanIpDialog(
             Logger.e(LOG_TAG_UI, "err saving custom lan ip (manual): ${e.message}", e)
             showError(context.getString(R.string.custom_lan_ip_save_error))
         }
+    }
+
+    private fun manualIpsChanged(
+        gatewayV4: String, gatewayV6: String,
+        routerV4: String, routerV6: String,
+        dnsV4: String, dnsV6: String
+    ): Boolean {
+        return gatewayV4 != persistentState.customLanGatewayIpv4 ||
+                gatewayV6 != persistentState.customLanGatewayIpv6 ||
+                routerV4 != persistentState.customLanRouterIpv4 ||
+                routerV6 != persistentState.customLanRouterIpv6 ||
+                dnsV4 != persistentState.customLanDnsIpv4 ||
+                dnsV6 != persistentState.customLanDnsIpv6
     }
 
     private fun loadIpAndPrefixIntoFields(value: String, ipField: EditText, prefixField: EditText) {
