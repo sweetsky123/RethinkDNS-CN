@@ -161,148 +161,140 @@ class OrbotBottomSheet : BaseBottomSheetDialogFragment() {
         }
 
         b.bsOrbotRadioSocks5.setOnCheckedChangeListener(null)
-        b.bsOrbotRadioSocks5.setOnClickListener {
-            io {
-                val isSelected = isAnyAppSelected()
-                uiCtx {
-                    if (!isSelected) {
-                        Utilities.showToastUiCentered(
-                            requireContext(),
-                            getString(R.string.orbot_no_app_toast),
-                            Toast.LENGTH_SHORT
-                        )
-                        b.bsOrbotRadioNone.isChecked = true
-                        b.bsOrbotRadioSocks5.isChecked = false
-                        return@uiCtx
-                    }
-                    if (!b.bsOrbotRadioSocks5.isSelected) {
-                        persistentState.orbotConnectionStatus.postValue(true)
-                        enableSocks5Orbot()
-                    }
-                }
-            }
-        }
+        b.bsOrbotRadioSocks5.setOnClickListener { onSocks5RadioClick() }
 
-        b.bsSocks5OrbotRl.setOnClickListener {
-            io {
-                val isSelected = isAnyAppSelected()
-                uiCtx {
-                    if (!isSelected) {
-                        Utilities.showToastUiCentered(
-                            requireContext(),
-                            getString(R.string.orbot_no_app_toast),
-                            Toast.LENGTH_SHORT
-                        )
-                        b.bsOrbotRadioNone.isChecked = true
-                        b.bsOrbotRadioSocks5.isChecked = false
-                        return@uiCtx
-                    }
-                    if (!b.bsOrbotRadioSocks5.isChecked) {
-                        b.bsOrbotRadioSocks5.isChecked = true
-                        persistentState.orbotConnectionStatus.postValue(true)
-                        enableSocks5Orbot()
-                    }
-                }
-            }
-        }
+        b.bsSocks5OrbotRl.setOnClickListener { onSocks5RowClick() }
 
         b.bsOrbotRadioHttp.setOnCheckedChangeListener(null)
-        b.bsOrbotRadioHttp.setOnClickListener {
-            io {
-                val isSelected = isAnyAppSelected()
-                uiCtx {
-                    if (!isSelected) {
-                        Utilities.showToastUiCentered(
-                            requireContext(),
-                            getString(R.string.orbot_no_app_toast),
-                            Toast.LENGTH_SHORT
-                        )
-                        b.bsOrbotRadioNone.isChecked = true
-                        b.bsOrbotRadioHttp.isChecked = false
-                        return@uiCtx
-                    }
-                    if (!b.bsOrbotRadioHttp.isSelected) {
-                        persistentState.orbotConnectionStatus.postValue(true)
-                        enableHttpOrbot()
-                    }
-                }
-            }
-        }
+        b.bsOrbotRadioHttp.setOnClickListener { onHttpRadioClick() }
 
-        b.bsOrbotHttpRl.setOnClickListener {
-            io {
-                val isSelected = isAnyAppSelected()
-                uiCtx {
-                    if (!isSelected) {
-                        Utilities.showToastUiCentered(
-                            requireContext(),
-                            getString(R.string.orbot_no_app_toast),
-                            Toast.LENGTH_SHORT
-                        )
-                        b.bsOrbotRadioNone.isChecked = true
-                        b.bsOrbotRadioHttp.isChecked = false
-                        return@uiCtx
-                    }
-                    if (!b.bsOrbotRadioHttp.isChecked) {
-                        persistentState.orbotConnectionStatus.postValue(true)
-                        b.bsOrbotRadioHttp.isChecked = true
-                        enableHttpOrbot()
-                    }
-                }
-            }
-        }
+        b.bsOrbotHttpRl.setOnClickListener { onHttpRowClick() }
 
         b.bsOrbotRadioBoth.setOnCheckedChangeListener(null)
-        b.bsOrbotRadioBoth.setOnClickListener {
-            io {
-                val isSelected = isAnyAppSelected()
-                uiCtx {
-                    if (!isSelected) {
-                        Utilities.showToastUiCentered(
-                            requireContext(),
-                            getString(R.string.orbot_no_app_toast),
-                            Toast.LENGTH_SHORT
-                        )
-                        b.bsOrbotRadioNone.isChecked = true
-                        b.bsOrbotRadioBoth.isChecked = false
-                        return@uiCtx
-                    }
-                    if (!b.bsOrbotRadioBoth.isSelected) {
-                        persistentState.orbotConnectionStatus.postValue(true)
-                        enableSocks5HttpOrbot()
-                    }
-                }
-            }
-        }
+        b.bsOrbotRadioBoth.setOnClickListener { onBothRadioClick() }
 
-        b.bsOrbotBothRl.setOnClickListener {
-            io {
-                val isSelected = isAnyAppSelected()
-                uiCtx {
-                    if (!isSelected) {
-                        Utilities.showToastUiCentered(
-                            requireContext(),
-                            getString(R.string.orbot_no_app_toast),
-                            Toast.LENGTH_SHORT
-                        )
-                        b.bsOrbotRadioNone.isChecked = true
-                        b.bsOrbotRadioBoth.isChecked = false
-                        return@uiCtx
-                    }
-                    if (!b.bsOrbotRadioBoth.isChecked) {
-                        persistentState.orbotConnectionStatus.postValue(true)
-                        b.bsOrbotRadioBoth.isChecked = true
-                        enableSocks5HttpOrbot()
-                    }
-                }
-            }
-        }
+        b.bsOrbotBothRl.setOnClickListener { onBothRowClick() }
 
         b.orbotInfoIcon.setOnClickListener { showDialogForInfo() }
 
         // Livedata value which will have the data whether the Orbot connection is initiated
         // If initiated, show loading animation.
         // else - allow user to select Orbot options
+        observeOrbotConnectionStatus()
+
+        b.includeApplications.setOnClickListener { openAppsDialog() }
+    }
+
+    private fun onSocks5RadioClick() {
+        io {
+            val isSelected = isAnyAppSelected()
+            uiCtx {
+                if (!isSelected) {
+                    rejectNoAppSelected { b.bsOrbotRadioSocks5.isChecked = false }
+                    return@uiCtx
+                }
+                if (!b.bsOrbotRadioSocks5.isSelected) {
+                    persistentState.orbotConnectionStatus.postValue(true)
+                    enableSocks5Orbot()
+                }
+            }
+        }
+    }
+
+    private fun onSocks5RowClick() {
+        io {
+            val isSelected = isAnyAppSelected()
+            uiCtx {
+                if (!isSelected) {
+                    rejectNoAppSelected { b.bsOrbotRadioSocks5.isChecked = false }
+                    return@uiCtx
+                }
+                if (!b.bsOrbotRadioSocks5.isChecked) {
+                    b.bsOrbotRadioSocks5.isChecked = true
+                    persistentState.orbotConnectionStatus.postValue(true)
+                    enableSocks5Orbot()
+                }
+            }
+        }
+    }
+
+    private fun onHttpRadioClick() {
+        io {
+            val isSelected = isAnyAppSelected()
+            uiCtx {
+                if (!isSelected) {
+                    rejectNoAppSelected { b.bsOrbotRadioHttp.isChecked = false }
+                    return@uiCtx
+                }
+                if (!b.bsOrbotRadioHttp.isSelected) {
+                    persistentState.orbotConnectionStatus.postValue(true)
+                    enableHttpOrbot()
+                }
+            }
+        }
+    }
+
+    private fun onHttpRowClick() {
+        io {
+            val isSelected = isAnyAppSelected()
+            uiCtx {
+                if (!isSelected) {
+                    rejectNoAppSelected { b.bsOrbotRadioHttp.isChecked = false }
+                    return@uiCtx
+                }
+                if (!b.bsOrbotRadioHttp.isChecked) {
+                    persistentState.orbotConnectionStatus.postValue(true)
+                    b.bsOrbotRadioHttp.isChecked = true
+                    enableHttpOrbot()
+                }
+            }
+        }
+    }
+
+    private fun onBothRadioClick() {
+        io {
+            val isSelected = isAnyAppSelected()
+            uiCtx {
+                if (!isSelected) {
+                    rejectNoAppSelected { b.bsOrbotRadioBoth.isChecked = false }
+                    return@uiCtx
+                }
+                if (!b.bsOrbotRadioBoth.isSelected) {
+                    persistentState.orbotConnectionStatus.postValue(true)
+                    enableSocks5HttpOrbot()
+                }
+            }
+        }
+    }
+
+    private fun onBothRowClick() {
+        io {
+            val isSelected = isAnyAppSelected()
+            uiCtx {
+                if (!isSelected) {
+                    rejectNoAppSelected { b.bsOrbotRadioBoth.isChecked = false }
+                    return@uiCtx
+                }
+                if (!b.bsOrbotRadioBoth.isChecked) {
+                    persistentState.orbotConnectionStatus.postValue(true)
+                    b.bsOrbotRadioBoth.isChecked = true
+                    enableSocks5HttpOrbot()
+                }
+            }
+        }
+    }
+
+    private fun rejectNoAppSelected(reset: () -> Unit) {
+        Utilities.showToastUiCentered(
+            requireContext(),
+            getString(R.string.orbot_no_app_toast),
+            Toast.LENGTH_SHORT
+        )
+        b.bsOrbotRadioNone.isChecked = true
+        reset()
+    }
+
+    private fun observeOrbotConnectionStatus() {
         persistentState.orbotConnectionStatus.observe(viewLifecycleOwner) {
             if (it) {
                 b.orbotIcon.setImageResource(R.drawable.orbot_disabled)
@@ -315,8 +307,6 @@ class OrbotBottomSheet : BaseBottomSheetDialogFragment() {
                 }
             }
         }
-
-        b.includeApplications.setOnClickListener { openAppsDialog() }
     }
 
     private suspend fun isAnyAppSelected(): Boolean {
