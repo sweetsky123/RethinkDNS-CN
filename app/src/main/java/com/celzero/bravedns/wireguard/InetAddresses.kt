@@ -82,7 +82,7 @@ object InetAddresses {
             // Re-throw parsing exceptions with the original type, as callers might try to catch
             // them. On the other hand, callers cannot be expected to handle reflection failures.
             if (cause is IllegalArgumentException)
-                throw ParseException(InetAddress::class.java, address, cause)
+                throw ParseException(InetAddress::class.java, address, e)
             try {
                 if (WONT_TOUCH_RESOLVER.matcher(address).matches()) InetAddress.getByName(address)
                 else throw ParseException(InetAddress::class.java, address, "Not an IP address")
