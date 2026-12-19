@@ -209,19 +209,15 @@ class BackupHelper private constructor() {
         // display name for a document uri; falls back to the path segment when the
         // provider does not expose DISPLAY_NAME (file:// uris, some cloud providers)
         fun getBackupFileNameFromUri(context: Context, uri: Uri): String {
-            try {
+            return try {
                 context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (idx >= 0) {
-                            cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { return it }
-                        }
-                    }
-                }
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
+                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: ""
             } catch (e: Exception) {
                 Logger.w(Logger.LOG_TAG_BACKUP_RESTORE, "err querying uri name: ${e.message}")
+                uri.lastPathSegment?.substringAfterLast('/') ?: ""
             }
-            return uri.lastPathSegment?.substringAfterLast('/') ?: ""
         }
     }
 }
