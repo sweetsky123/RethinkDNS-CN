@@ -145,8 +145,7 @@ object ErrorMessages {
 
     private fun rootCause(throwable: Throwable): Throwable {
         var cause = throwable
-        while (cause.cause != null) {
-            if (cause is BadConfigException) break
+        while (cause.cause != null && cause !is BadConfigException) {
             val nextCause = cause.cause!!
             if (nextCause is RemoteException) break
             cause = nextCause

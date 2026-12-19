@@ -275,10 +275,12 @@ class ConnectionTrackerAdapter(private val context: Context) :
                 uiCtx {
                     b.connectionDataUsage.text = ""
                     b.connectionDelay.text = ""
-                    if (
+                    val hasEmptySummaryData =
                         ct.duration == 0 &&
                         ct.downloadBytes == 0L &&
-                        ct.uploadBytes == 0L &&
+                        ct.uploadBytes == 0L
+                    if (
+                        hasEmptySummaryData &&
                         ct.message.isEmpty()
                     ) {
                         var hasMinSummary = false

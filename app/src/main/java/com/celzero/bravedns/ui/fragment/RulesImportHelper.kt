@@ -124,46 +124,46 @@ object RulesImportHelper {
                     val rawLine = iterator.next()
                     if (rawLine.length > MAX_LINE_LENGTH) {
                         invalidCount++
-                        continue
-                    }
-                    val line = rawLine.trim()
+                    } else {
+                        val line = rawLine.trim()
 
-                    // Skip blank lines and comment lines (lines starting with '#')
-                    if (line.isEmpty() || line.startsWith("#")) continue
+                        // Skip blank lines and comment lines (lines starting with '#')
+                        if (!line.isEmpty() && !line.startsWith("#")) {
+                            when (importType) {
+                                ImportType.IP -> {
+                                    // Use the same parsing path as manual entry: getIpNetPort returns null
+                                    // for the IPAddress component when the string is not a valid IP/CIDR.
+                                    val (ip, port) = IpRulesManager.getIpNetPort(line)
+                                    // splitHostPort returns a non-empty first element when a host:port
+                                    // separator was found.  When an explicit port is present, reject
+                                    // non-numeric or out-of-range (0-65535) port strings.
+                                    val hp = IpRulesManager.splitHostPort(line)
+                                    val explicitPortOk = hp.first.isEmpty() ||
+                                        (hp.second.toIntOrNull() != null && port in 0..65535)
+                                    // reject non-CIDR-able input (e.g. "1.1.1.1-55"): the ip trie only
+                                    // accepts CIDR notation, such rules would be stored but never
+                                    // enforced (see IpRulesManager.isCidrEnforceable)
+                                    val cidrOk = IpRulesManager.isCidrEnforceable(ip)
+                                    if (ip != null && explicitPortOk && cidrOk) {
+                                        if (valid.size >= MAX_IMPORT_ENTRIES) return@useLines
+                                        valid.add(line)
+                                    } else {
+                                        invalidCount++
+                                    }
+                                }
 
-                    when (importType) {
-                        ImportType.IP -> {
-                            // Use the same parsing path as manual entry: getIpNetPort returns null
-                            // for the IPAddress component when the string is not a valid IP/CIDR.
-                            val (ip, port) = IpRulesManager.getIpNetPort(line)
-                            // splitHostPort returns a non-empty first element when a host:port
-                            // separator was found.  When an explicit port is present, reject
-                            // non-numeric or out-of-range (0-65535) port strings.
-                            val hp = IpRulesManager.splitHostPort(line)
-                            val explicitPortOk = hp.first.isEmpty() ||
-                                (hp.second.toIntOrNull() != null && port in 0..65535)
-                            // reject non-CIDR-able input (e.g. "1.1.1.1-55"): the ip trie only
-                            // accepts CIDR notation, such rules would be stored but never
-                            // enforced (see IpRulesManager.isCidrEnforceable)
-                            val cidrOk = IpRulesManager.isCidrEnforceable(ip)
-                            if (ip != null && explicitPortOk && cidrOk) {
-                                if (valid.size >= MAX_IMPORT_ENTRIES) return@useLines
-                                valid.add(line)
-                            } else {
-                                invalidCount++
-                            }
-                        }
-
-                        ImportType.DOMAIN -> {
-                            // extractHost normalises URLs (strips schema, removes www. prefix) and
-                            // returns null for formats we don't support (e.g. wildcards with schema).
-                            val host = DomainRulesManager.extractHost(line)
-                            if (host != null && isAcceptableDomain(host)) {
-                                if (valid.size >= MAX_IMPORT_ENTRIES) return@useLines
-                                // Store the already-extracted host so insertDomain() doesn't re-parse
-                                valid.add(host)
-                            } else {
-                                invalidCount++
+                                ImportType.DOMAIN -> {
+                                    // extractHost normalises URLs (strips schema, removes www. prefix) and
+                                    // returns null for formats we don't support (e.g. wildcards with schema).
+                                    val host = DomainRulesManager.extractHost(line)
+                                    if (host != null && isAcceptableDomain(host)) {
+                                        if (valid.size >= MAX_IMPORT_ENTRIES) return@useLines
+                                        // Store the already-extracted host so insertDomain() doesn't re-parse
+                                        valid.add(host)
+                                    } else {
+                                        invalidCount++
+                                    }
+                                }
                             }
                         }
                     }

@@ -471,6 +471,12 @@ object EncryptedFileManager : KoinComponent {
      * error. Distinct from [isKeysetCorruption]: there the keyset itself is unreadable;
      * here the keyset is fine but the ciphertext is not.
      */
+    private fun isDecryptionFailureText(msg: String): Boolean {
+        return msg.contains("No matching key") ||
+            msg.contains("ciphertext in the stream") ||
+            msg.contains("decryption failed")
+    }
+
     private fun isTinkDecryptionFailure(e: Throwable?): Boolean {
         var current: Throwable? = e
         while (current != null) {
@@ -478,9 +484,7 @@ object EncryptedFileManager : KoinComponent {
                 val msg = current.message
                 // Match Tink's InputStreamDecrypter / StreamingAeadThroughIOConnection
                 // signatures without being brittle to minor wording changes.
-                if (msg != null && (msg.contains("No matching key")
-                            || msg.contains("ciphertext in the stream")
-                            || msg.contains("decryption failed"))) {
+                if (msg != null && isDecryptionFailureText(msg)) {
                     return true
                 }
             }

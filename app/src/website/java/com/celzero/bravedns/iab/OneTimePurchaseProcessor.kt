@@ -274,8 +274,9 @@ internal class OneTimePurchaseProcessor(
                 return@withLock purchaseDtl
             } ?: return@withLock purchaseDtl
 
-            if (entry.purchaseToken != token || entry.cid != purchaseDtl.accountId ||
-                entry.productId != purchaseDtl.productId || entry.isSubscription ||
+            val tokenOrAccountMismatch = entry.purchaseToken != token || entry.cid != purchaseDtl.accountId
+            val productMismatch = entry.productId != purchaseDtl.productId || entry.isSubscription
+            if (tokenOrAccountMismatch || productMismatch ||
                 entry.purchaseState != ServerOrderEntry.PURCHASE_STATE_PURCHASED
             ) {
                 logd(mname, "order history returned no matching purchased one-time row for ${token.take(8)}")

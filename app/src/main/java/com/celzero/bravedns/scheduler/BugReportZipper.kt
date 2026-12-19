@@ -191,57 +191,9 @@ object BugReportZipper {
 
         try {
             if (curZip == null) {
-                // create new zip file
-                FileOutputStream(zipFile).use { fos ->
-                    ZipOutputStream(fos).use { zos ->
-                        addNewZipEntry(zos, file)
-                    }
-                }
+                createNewZipFile(zipFile, file)
             } else {
-                // create temp zip with existing content + new file
-                FileOutputStream(tempFile).use { fos ->
-                    ZipOutputStream(fos).use { zos ->
-                        curZip.use { czf ->
-                            // Check total size before adding files
-                            val currentSize = zipFile.length()
-
-                            if (currentSize > MAX_ZIP_SIZE_BYTES) {
-                                // If zip is too large, keep only recent entries
-                                val recentEntries = czf.entries().toList()
-                                    .sortedByDescending { it.lastModifiedTime.toMillis() }
-                                    .take(MAX_RECENT_ENTRIES_LARGE_ZIP)
-                                    .map { it.name }
-
-                                czf.entries().toList().forEach { entry ->
-                                    if (entry.name in recentEntries && entry.name != file.name) {
-                                        copyEntryToZip(czf, entry, zos)
-                                    }
-                                }
-                            } else {
-                                handleOlderFiles(zos, czf, file.name)
-                            }
-
-                            addNewZipEntry(zos, file)
-                        }
-                    }
-                }
-
-                // Atomic replacement using file rename
-                if (zipFile.exists() && !zipFile.delete()) {
-                    Logger.e(LOG_TAG_BUG_REPORT, "failed to delete old zip file")
-                    return
-                }
-
-                if (!tempFile.renameTo(zipFile)) {
-                    Logger.e(LOG_TAG_BUG_REPORT, "failed to rename temp zip file")
-                    // Try to recover by copying instead
-                    tempFile.inputStream().use { input ->
-                        zipFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    tempFile.delete()
-                }
+                rebuildZipFile(tempFile, zipFile, curZip, file)
             }
         } catch (e: Exception) {
             Logger.w(LOG_TAG_BUG_REPORT, "err while updating zip file ${e.message}")
@@ -250,6 +202,69 @@ object BugReportZipper {
             if (tempFile.exists()) {
                 tempFile.delete()
             }
+        }
+    }
+
+    private fun createNewZipFile(zipFile: File, file: File) {
+        // create new zip file
+        FileOutputStream(zipFile).use { fos ->
+            ZipOutputStream(fos).use { zos ->
+                addNewZipEntry(zos, file)
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun rebuildZipFile(tempFile: File, zipFile: File, curZip: ZipFile, file: File) {
+        // create temp zip with existing content + new file
+        FileOutputStream(tempFile).use { fos ->
+            ZipOutputStream(fos).use { zos ->
+                curZip.use { czf ->
+                    copyExistingEntriesToZip(zipFile, czf, zos, file)
+                    addNewZipEntry(zos, file)
+                }
+            }
+        }
+
+        // Atomic replacement using file rename
+        replaceZipWithTemp(tempFile, zipFile)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun copyExistingEntriesToZip(zipFile: File, czf: ZipFile, zos: ZipOutputStream, file: File) {
+        // Check total size before adding files
+        val currentSize = zipFile.length()
+
+        if (currentSize > MAX_ZIP_SIZE_BYTES) {
+            // If zip is too large, keep only recent entries
+            val recentEntries = czf.entries().toList()
+                .sortedByDescending { it.lastModifiedTime.toMillis() }
+                .take(MAX_RECENT_ENTRIES_LARGE_ZIP)
+                .map { it.name }
+
+            czf.entries().toList().forEach { entry ->
+                if (entry.name in recentEntries && entry.name != file.name) copyEntryToZip(czf, entry, zos)
+            }
+        } else {
+            handleOlderFiles(zos, czf, file.name)
+        }
+    }
+
+    private fun replaceZipWithTemp(tempFile: File, zipFile: File) {
+        if (zipFile.exists() && !zipFile.delete()) {
+            Logger.e(LOG_TAG_BUG_REPORT, "failed to delete old zip file")
+            return
+        }
+
+        if (!tempFile.renameTo(zipFile)) {
+            Logger.e(LOG_TAG_BUG_REPORT, "failed to rename temp zip file")
+            // Try to recover by copying instead
+            tempFile.inputStream().use { input ->
+                zipFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            tempFile.delete()
         }
     }
 

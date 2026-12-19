@@ -190,7 +190,8 @@ class GenericHopAdapter(
 
         private fun updateRpnPropertiesChip(countryConfig: com.celzero.bravedns.database.CountryConfig) {
             // Use the countryConfig directly since it already has all the properties
-            if (!countryConfig.catchAll && !countryConfig.lockdown && !countryConfig.mobileOnly && !countryConfig.ssidBased) {
+            val isPlainCountryConfig = !countryConfig.catchAll && !countryConfig.lockdown && !countryConfig.mobileOnly
+            if (isPlainCountryConfig && !countryConfig.ssidBased) {
                 b.chipProperties.visibility = View.GONE
                 return
             }

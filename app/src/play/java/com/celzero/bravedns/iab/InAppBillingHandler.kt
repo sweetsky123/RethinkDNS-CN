@@ -924,6 +924,101 @@ object InAppBillingHandler : KoinComponent {
         }
     }
 
+    private fun buildProductMetaByPlanId(): Map<String, Pair<String, String>> {
+        return buildMap {
+            val grouped = storeProductDetails.groupBy { it.productDetail.productId }
+            grouped.forEach { (productId, entries) ->
+                addProductGroupMeta(
+                    productId,
+                    entries,
+                    { id, meta -> put(id, meta) },
+                    { id, meta -> putIfAbsent(id, meta) }
+                )
+            }
+        }
+    }
+
+    private fun addProductGroupMeta(
+        productId: String,
+        entries: List<QueryProductDetail>,
+        put: (String, Pair<String, String>) -> Unit,
+        putIfAbsent: (String, Pair<String, String>) -> Unit
+    ) {
+        // per-plan entries keyed by planId
+        addPlanMetaEntries(entries) { planId, meta ->
+            put(planId, meta)
+        }
+
+        val basePlan = entries.firstOrNull { it.offerDetails?.offerId == null }
+            ?: entries.firstOrNull()
+        if (basePlan != null) {
+            val planId = basePlan.productDetail.planId.ifBlank { basePlan.offerDetails?.basePlanId ?: "" }
+            val title  = basePlan.productDetail.productTitle.ifBlank { basePlan.productDetails.title }
+            // write productId fallback if not already available
+            putIfAbsent(productId, Pair(planId, title))
+            put(productId, Pair(planId, title))
+        }
+    }
+
+    private fun addPlanMetaEntries(
+        entries: List<QueryProductDetail>,
+        put: (String, Pair<String, String>) -> Unit
+    ) {
+        entries.forEach { qpd ->
+            val planId = qpd.productDetail.planId.ifBlank { qpd.offerDetails?.basePlanId ?: "" }
+            val title = qpd.productDetail.productTitle.ifBlank { qpd.productDetails.title }
+            if (planId.isNotEmpty()) put(planId, Pair(planId, title))
+        }
+    }
+
+    private suspend fun escalateUnackedSubs(subsToEscalate: List<Purchase>, mname: String) {
+        val processor = subsProcessor
+        if (processor == null) {
+            loge(mname, "subsProcessor not ready; cannot escalate ${subsToEscalate.size} SUBS token(s)")
+            return
+        }
+        subsToEscalate.forEach { purchase ->
+            logd(mname, "SUBS token=${purchase.purchaseToken.take(8)} escalating to server ack")
+            try {
+                processor.process(purchase, shouldEscalateToServer = true)
+            } catch (e: Exception) {
+                loge(mname, "err escalating SUBS token=${purchase.purchaseToken.take(8)}: ${e.message}", e)
+            }
+        }
+    }
+
+    private suspend fun handleEmptySubsNonEmptyList(mname: String) {
+        if (!registerEmptySubsWindow(mname)) {
+            logd(mname, "No SUBS in purchase list despite SUBS query;" +
+                "ignoring (empty window still open)")
+            return
+        }
+        logd(mname, "No SUBS in purchase list despite SUBS query;" +
+            "empty window elapsed, " +
+            "expiring stale SUBS DB rows")
+        resetEmptySubsWindow()
+        try {
+            // Before expiring, confirm from the server that no active SUBS purchase
+            // still has a valid entitlement. This prevents expiring valid purchases when
+            // Play returns empty due to network issues or Play Services glitches.
+            val preservation = validateSubsWithServerBeforeExpiry()
+            if (preservation == null) {
+                logd(mname, "server validation could not read active SUBS rows; skipping expiry")
+            } else {
+                subscriptionStateMachine.reconcileWithPlayBilling(
+                    purchases = emptyList(),
+                    queriedProductType = ProductType.SUBS,
+                    shouldExpire = true,
+                    preservedTokens = preservation.tokens,
+                    preservedRowIds = preservation.rowIds,
+                    authoritativelyExpiredRowIds = preservation.expiredRowIds
+                )
+            }
+        } catch (e: Exception) {
+            loge(mname, "Error expiring stale SUBS rows: ${e.message}", e)
+        }
+    }
+
     private suspend fun handlePurchaseInternal(
         purchasesList: List<Purchase>?,
         queriedProductType: String? = null
@@ -1058,27 +1153,7 @@ object InAppBillingHandler : KoinComponent {
         }
 
         // get product meta for each productId in the purchase (planId, title)
-        val productMetaByPlanId: Map<String, Pair<String, String>> = buildMap {
-            val grouped = storeProductDetails.groupBy { it.productDetail.productId }
-            grouped.forEach { (productId, entries) ->
-                // per-plan entries keyed by planId
-                entries.forEach { qpd ->
-                    val planId = qpd.productDetail.planId.ifBlank { qpd.offerDetails?.basePlanId ?: "" }
-                    val title = qpd.productDetail.productTitle.ifBlank { qpd.productDetails.title }
-                    if (planId.isNotEmpty()) put(planId, Pair(planId, title))
-                }
-
-                val basePlan = entries.firstOrNull { it.offerDetails?.offerId == null }
-                    ?: entries.firstOrNull()
-                if (basePlan != null) {
-                    val planId = basePlan.productDetail.planId.ifBlank { basePlan.offerDetails?.basePlanId ?: "" }
-                    val title  = basePlan.productDetail.productTitle.ifBlank { basePlan.productDetails.title }
-                    // write productId fallback if not already available
-                    putIfAbsent(productId, Pair(planId, title))
-                    put(productId, Pair(planId, title))
-                }
-            }
-        }
+        val productMetaByPlanId: Map<String, Pair<String, String>> = buildProductMetaByPlanId()
         logd(mname, "productMetaByPlanId built: ${productMetaByPlanId.size} entries")
         if (DEBUG) {
             productMetaByPlanId.entries.forEach { (k, v) ->
@@ -1154,50 +1229,10 @@ object InAppBillingHandler : KoinComponent {
 
             // Escalate threshold-crossed unacked tokens to server ack.
             if (subsToEscalate.isNotEmpty()) {
-                val processor = subsProcessor
-                if (processor == null) {
-                    loge(mname, "subsProcessor not ready; cannot escalate ${subsToEscalate.size} SUBS token(s)")
-                } else {
-                    subsToEscalate.forEach { purchase ->
-                        logd(mname, "SUBS token=${purchase.purchaseToken.take(8)} escalating to server ack")
-                        try {
-                            processor.process(purchase, shouldEscalateToServer = true)
-                        } catch (e: Exception) {
-                            loge(mname, "err escalating SUBS token=${purchase.purchaseToken.take(8)}: ${e.message}", e)
-                        }
-                    }
-                }
+                escalateUnackedSubs(subsToEscalate, mname)
             }
         } else if (queriedProductType == ProductType.SUBS) {
-            if (registerEmptySubsWindow(mname)) {
-                logd(mname, "No SUBS in purchase list despite SUBS query;" +
-                    "empty window elapsed, " +
-                    "expiring stale SUBS DB rows")
-                resetEmptySubsWindow()
-                try {
-                    // Before expiring, confirm from the server that no active SUBS purchase
-                    // still has a valid entitlement. This prevents expiring valid purchases when
-                    // Play returns empty due to network issues or Play Services glitches.
-                    val preservation = validateSubsWithServerBeforeExpiry()
-                    if (preservation == null) {
-                        logd(mname, "server validation could not read active SUBS rows; skipping expiry")
-                    } else {
-                        subscriptionStateMachine.reconcileWithPlayBilling(
-                            purchases = emptyList(),
-                            queriedProductType = ProductType.SUBS,
-                            shouldExpire = true,
-                            preservedTokens = preservation.tokens,
-                            preservedRowIds = preservation.rowIds,
-                            authoritativelyExpiredRowIds = preservation.expiredRowIds
-                        )
-                    }
-                } catch (e: Exception) {
-                    loge(mname, "Error expiring stale SUBS rows: ${e.message}", e)
-                }
-            } else {
-                logd(mname, "No SUBS in purchase list despite SUBS query;" +
-                    "ignoring (empty window still open)")
-            }
+            handleEmptySubsNonEmptyList(mname)
         }
 
         if (oneTimePurchases.isNotEmpty()) {
@@ -1263,6 +1298,200 @@ object InAppBillingHandler : KoinComponent {
         val confirmedValidRowIds: Set<Int>
     )
 
+    private suspend fun processMissingInAppRow(
+        sub: SubscriptionStatus,
+        candidateRowVersions: Map<Int, SubscriptionStateMachineV2.InAppRowVersion>,
+        requireConfirmedExpiry: Boolean,
+        now: Long,
+        mname: String,
+        preservedRowIds: MutableSet<Int>,
+        confirmedValidRowIds: MutableSet<Int>
+    ) {
+        val expectedRowVersion = candidateRowVersions[sub.id] ?: return
+        val expectedPayload = sub.developerPayload
+        val billingKnownExpired = sub.billingExpiry > 0L &&
+            sub.billingExpiry != Long.MAX_VALUE &&
+            sub.billingExpiry <= now
+        try {
+            if (sub.purchaseToken.isBlank()) {
+                logd(mname, "INAPP row id=${sub.id} has blank token; fail-safe keep")
+                if (requireConfirmedExpiry || !billingKnownExpired) preservedRowIds.add(sub.id)
+                return
+            }
+
+            val effectiveAccountId = sub.accountId.ifEmpty { billingBackendClient.peekStoredCid() }
+            val deviceId = billingBackendClient.getDeviceIdForCid(effectiveAccountId)
+            if (deviceId.isBlank()) {
+                loge(mname, "INAPP row id=${sub.id}: did unavailable for cid=${effectiveAccountId.take(8)}; fail-safe keep")
+                preservedRowIds.add(sub.id)
+                return
+            }
+
+            val purchaseDetailForQuery = PurchaseDetail(
+                productId = sub.productId,
+                planId = sub.planId,
+                productTitle = sub.productTitle,
+                state = sub.state,
+                planTitle = "",
+                purchaseToken = sub.purchaseToken,
+                productType = ProductType.INAPP,
+                purchaseTime = sub.purchaseTime.toString(),
+                purchaseTimeMillis = sub.purchaseTime,
+                isAutoRenewing = false,
+                accountId = effectiveAccountId,
+                deviceId = SubscriptionStatus.DEVICE_ID_INDICATOR,
+                payload = sub.developerPayload,
+                expiryTime = sub.billingExpiry,
+                status = sub.status,
+                windowDays = sub.windowDays,
+                orderId = sub.orderId
+            )
+
+            val result = billingBackendClient.queryEntitlement(
+                effectiveAccountId,
+                deviceId,
+                purchaseDetailForQuery,
+                sub.purchaseToken
+            )
+
+            processInAppEntitlementResult(
+                result,
+                sub,
+                effectiveAccountId,
+                deviceId,
+                expectedRowVersion,
+                expectedPayload,
+                billingKnownExpired,
+                requireConfirmedExpiry,
+                mname,
+                preservedRowIds,
+                confirmedValidRowIds,
+                now
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loge(mname, "unexpected error checking INAPP entitlement for id=${sub.id}: ${e.message}", e)
+            if (requireConfirmedExpiry || !billingKnownExpired) preservedRowIds.add(sub.id)
+        }
+    }
+
+    private suspend fun reactivateMissingInAppLinked(
+        linkedToken: String?,
+        effectiveAccountId: String,
+        deviceId: String,
+        mname: String,
+        preservedRowIds: MutableSet<Int>,
+        confirmedValidRowIds: MutableSet<Int>
+    ) {
+        val linked = linkedToken
+        if (!linked.isNullOrBlank()) {
+            try {
+                val reactivated = RpnProxyManager.tryReactivateLinkedPurchase(
+                    effectiveAccountId,
+                    deviceId,
+                    linked
+                )
+                val rowId = reactivated.rowId
+                if (reactivated.reactivated && rowId != null) {
+                    preservedRowIds.add(rowId)
+                    confirmedValidRowIds.add(rowId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (linkedEx: Exception) {
+                loge(mname, "linked purchase reactivation failed: ${linkedEx.message}", linkedEx)
+            }
+        }
+    }
+
+    private suspend fun processInAppEntitlementResult(
+        result: QueryEntitlementResult,
+        sub: SubscriptionStatus,
+        effectiveAccountId: String,
+        deviceId: String,
+        expectedRowVersion: SubscriptionStateMachineV2.InAppRowVersion,
+        expectedPayload: String,
+        billingKnownExpired: Boolean,
+        requireConfirmedExpiry: Boolean,
+        mname: String,
+        preservedRowIds: MutableSet<Int>,
+        confirmedValidRowIds: MutableSet<Int>,
+        now: Long
+    ) {
+        when (result) {
+            is QueryEntitlementResult.Expired -> {
+                logd(mname, "INAPP token=${sub.purchaseToken.take(8)}: server authoritatively confirms expired")
+            }
+            is QueryEntitlementResult.Unauthorized -> {
+                handleUnauthorized401(
+                    ServerApiError.Operation.ACKNOWLEDGE,
+                    result.accountId,
+                    result.deviceId
+                )
+                if (requireConfirmedExpiry || !billingKnownExpired) preservedRowIds.add(sub.id)
+            }
+            is QueryEntitlementResult.Conflict -> {
+                handleConflict409(
+                    ServerApiError.Operation.ACKNOWLEDGE,
+                    effectiveAccountId,
+                    sub.purchaseToken,
+                    skuForType(ProductType.INAPP),
+                    "Conflict: 409"
+                )
+                if (requireConfirmedExpiry || !billingKnownExpired) preservedRowIds.add(sub.id)
+            }
+            is QueryEntitlementResult.Transient -> {
+                if (requireConfirmedExpiry || !billingKnownExpired) preservedRowIds.add(sub.id)
+            }
+            is QueryEntitlementResult.Failure -> {
+                val linkedToken = result.linkedPurchaseId
+                if (!linkedToken.isNullOrBlank()) {
+                    reactivateMissingInAppLinked(linkedToken, effectiveAccountId, deviceId, mname, preservedRowIds, confirmedValidRowIds)
+                }
+                if (requireConfirmedExpiry || !billingKnownExpired) preservedRowIds.add(sub.id)
+            }
+            is QueryEntitlementResult.Success -> {
+                val updatedDetail = result.purchase
+                val serverAnswered = updatedDetail.payload.isNotEmpty() ||
+                    updatedDetail.expiryTime > 0L
+                if (!serverAnswered) {
+                    if (requireConfirmedExpiry || !billingKnownExpired) preservedRowIds.add(sub.id)
+                    return
+                }
+
+                // Decide preservation before any write: a failed refresh cannot erase
+                // the server's confirmation of a future entitlement.
+                val tunnelExpiry = getExpiryFromPayload(updatedDetail.payload) ?: 0L
+                val serverBillingExpiryFuture =
+                    updatedDetail.expiryTime > now &&
+                        updatedDetail.expiryTime != Long.MAX_VALUE
+                val serverBillingExpiryPast = updatedDetail.expiryTime > 0L &&
+                    updatedDetail.expiryTime != Long.MAX_VALUE && updatedDetail.expiryTime <= now
+                val confirmedFuture = tunnelExpiry > now || serverBillingExpiryFuture
+                val shouldPreserve = confirmedFuture ||
+                    (requireConfirmedExpiry && !serverBillingExpiryPast) || !billingKnownExpired
+                if (confirmedFuture) confirmedValidRowIds.add(sub.id)
+                if (shouldPreserve) {
+                    preservedRowIds.add(sub.id)
+                } else {
+                    logd(mname, "INAPP token=${sub.purchaseToken.take(8)}: server session and local billing window expired")
+                }
+
+                val payloadChanged = updatedDetail.payload.isNotEmpty() &&
+                    updatedDetail.payload != sub.developerPayload
+                val billingExpiryAdvanced = updatedDetail.expiryTime > sub.billingExpiry &&
+                    updatedDetail.expiryTime != Long.MAX_VALUE
+                if (shouldPreserve && (payloadChanged || billingExpiryAdvanced)) {
+                    logd(mname, "INAPP token=${sub.purchaseToken.take(8)}: entitlement updated from server, syncing...")
+                    subscriptionStateMachine.refreshReconciledInAppPurchase(
+                        updatedDetail, expectedRowVersion, expectedPayload
+                    )
+                }
+            }
+        }
+    }
+
     private suspend fun validateInAppRowsMissingFromPlay(
         missingRows: List<SubscriptionStatus>,
         candidateRowVersions: Map<Int, SubscriptionStateMachineV2.InAppRowVersion>,
@@ -1275,151 +1504,16 @@ object InAppBillingHandler : KoinComponent {
         val confirmedValidRowIds = mutableSetOf<Int>()
         val now = System.currentTimeMillis()
 
-        fun preserve(sub: SubscriptionStatus) {
-            preservedRowIds.add(sub.id)
-        }
-
         for (sub in missingRows) {
-            val expectedRowVersion = candidateRowVersions[sub.id] ?: continue
-            val expectedPayload = sub.developerPayload
-            val billingKnownExpired = sub.billingExpiry > 0L &&
-                sub.billingExpiry != Long.MAX_VALUE &&
-                sub.billingExpiry <= now
-            try {
-                if (sub.purchaseToken.isBlank()) {
-                    logd(mname, "INAPP row id=${sub.id} has blank token; fail-safe keep")
-                    if (requireConfirmedExpiry || !billingKnownExpired) preserve(sub)
-                    continue
-                }
-
-                val effectiveAccountId = sub.accountId.ifEmpty { billingBackendClient.peekStoredCid() }
-                val deviceId = billingBackendClient.getDeviceIdForCid(effectiveAccountId)
-                if (deviceId.isBlank()) {
-                    loge(mname, "INAPP row id=${sub.id}: did unavailable for cid=${effectiveAccountId.take(8)}; fail-safe keep")
-                    preserve(sub)
-                    continue
-                }
-
-                val purchaseDetailForQuery = PurchaseDetail(
-                    productId = sub.productId,
-                    planId = sub.planId,
-                    productTitle = sub.productTitle,
-                    state = sub.state,
-                    planTitle = "",
-                    purchaseToken = sub.purchaseToken,
-                    productType = ProductType.INAPP,
-                    purchaseTime = sub.purchaseTime.toString(),
-                    purchaseTimeMillis = sub.purchaseTime,
-                    isAutoRenewing = false,
-                    accountId = effectiveAccountId,
-                    deviceId = SubscriptionStatus.DEVICE_ID_INDICATOR,
-                    payload = sub.developerPayload,
-                    expiryTime = sub.billingExpiry,
-                    status = sub.status,
-                    windowDays = sub.windowDays,
-                    orderId = sub.orderId
-                )
-
-                val result = billingBackendClient.queryEntitlement(
-                    effectiveAccountId,
-                    deviceId,
-                    purchaseDetailForQuery,
-                    sub.purchaseToken
-                )
-
-                when (result) {
-                    is QueryEntitlementResult.Expired -> {
-                        logd(mname, "INAPP token=${sub.purchaseToken.take(8)}: server authoritatively confirms expired")
-                    }
-                    is QueryEntitlementResult.Unauthorized -> {
-                        handleUnauthorized401(
-                            ServerApiError.Operation.ACKNOWLEDGE,
-                            result.accountId,
-                            result.deviceId
-                        )
-                        if (requireConfirmedExpiry || !billingKnownExpired) preserve(sub)
-                    }
-                    is QueryEntitlementResult.Conflict -> {
-                        handleConflict409(
-                            ServerApiError.Operation.ACKNOWLEDGE,
-                            effectiveAccountId,
-                            sub.purchaseToken,
-                            skuForType(ProductType.INAPP),
-                            "Conflict: 409"
-                        )
-                        if (requireConfirmedExpiry || !billingKnownExpired) preserve(sub)
-                    }
-                    is QueryEntitlementResult.Transient -> {
-                        if (requireConfirmedExpiry || !billingKnownExpired) preserve(sub)
-                    }
-                    is QueryEntitlementResult.Failure -> {
-                        val linkedToken = result.linkedPurchaseId
-                        if (!linkedToken.isNullOrBlank()) {
-                            try {
-                                val reactivated = RpnProxyManager.tryReactivateLinkedPurchase(
-                                    effectiveAccountId,
-                                    deviceId,
-                                    linkedToken
-                                )
-                                if (reactivated.reactivated) {
-                                    reactivated.rowId?.let {
-                                        preservedRowIds.add(it)
-                                        confirmedValidRowIds.add(it)
-                                    }
-                                }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (linkedEx: Exception) {
-                                loge(mname, "linked purchase reactivation failed: ${linkedEx.message}", linkedEx)
-                            }
-                        }
-                        if (requireConfirmedExpiry || !billingKnownExpired) preserve(sub)
-                    }
-                    is QueryEntitlementResult.Success -> {
-                        val updatedDetail = result.purchase
-                        val serverAnswered = updatedDetail.payload.isNotEmpty() ||
-                            updatedDetail.expiryTime > 0L
-                        if (!serverAnswered) {
-                            if (requireConfirmedExpiry || !billingKnownExpired) preserve(sub)
-                            continue
-                        }
-
-                        // Decide preservation before any write: a failed refresh cannot erase
-                        // the server's confirmation of a future entitlement.
-                        val tunnelExpiry = getExpiryFromPayload(updatedDetail.payload) ?: 0L
-                        val serverBillingExpiryFuture =
-                            updatedDetail.expiryTime > now &&
-                                updatedDetail.expiryTime != Long.MAX_VALUE
-                        val serverBillingExpiryPast = updatedDetail.expiryTime > 0L &&
-                            updatedDetail.expiryTime != Long.MAX_VALUE && updatedDetail.expiryTime <= now
-                        val confirmedFuture = tunnelExpiry > now || serverBillingExpiryFuture
-                        val shouldPreserve = confirmedFuture ||
-                            (requireConfirmedExpiry && !serverBillingExpiryPast) || !billingKnownExpired
-                        if (confirmedFuture) confirmedValidRowIds.add(sub.id)
-                        if (shouldPreserve) {
-                            preserve(sub)
-                        } else {
-                            logd(mname, "INAPP token=${sub.purchaseToken.take(8)}: server session and local billing window expired")
-                        }
-
-                        val payloadChanged = updatedDetail.payload.isNotEmpty() &&
-                            updatedDetail.payload != sub.developerPayload
-                        val billingExpiryAdvanced = updatedDetail.expiryTime > sub.billingExpiry &&
-                            updatedDetail.expiryTime != Long.MAX_VALUE
-                        if (shouldPreserve && (payloadChanged || billingExpiryAdvanced)) {
-                            logd(mname, "INAPP token=${sub.purchaseToken.take(8)}: entitlement updated from server, syncing...")
-                            subscriptionStateMachine.refreshReconciledInAppPurchase(
-                                updatedDetail, expectedRowVersion, expectedPayload
-                            )
-                        }
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loge(mname, "unexpected error checking INAPP entitlement for id=${sub.id}: ${e.message}", e)
-                if (requireConfirmedExpiry || !billingKnownExpired) preserve(sub)
-            }
+            processMissingInAppRow(
+                sub,
+                candidateRowVersions,
+                requireConfirmedExpiry,
+                now,
+                mname,
+                preservedRowIds,
+                confirmedValidRowIds
+            )
         }
 
         logd(mname, "preserved ${preservedRowIds.size} absent INAPP row(s) after server validation")
@@ -2042,7 +2136,8 @@ object InAppBillingHandler : KoinComponent {
         val months = match.groupValues[2].toIntOrNull() ?: 0
         val weeks = match.groupValues[3].toIntOrNull() ?: 0
         val days = match.groupValues[4].toIntOrNull() ?: 0
-        if (years == 0 && months == 0 && weeks == 0 && days == 0) return false
+        val allZero = years == 0 && months == 0 && weeks == 0
+        if (allZero && days == 0) return false
         if (years > 0) cal.add(Calendar.YEAR, years)
         if (months > 0) cal.add(Calendar.MONTH, months)
         if (weeks > 0) cal.add(Calendar.WEEK_OF_YEAR, weeks)
@@ -2474,6 +2569,142 @@ object InAppBillingHandler : KoinComponent {
     }
 
 
+    private fun addInAppProductDetails(
+        pd: ProductDetails,
+        mname: String,
+        addDetail: (QueryProductDetail) -> Unit
+    ) {
+        // One-time products surface one raw entry per purchase option plus one
+        // entry per offer attached to a purchase option. Group them and keep the
+        // best (cheapest eligible) entry per purchase option so an eligible
+        // discount offer shadows the base price of the same purchase option.
+        // The selected offer's offerToken is what makes Play charge the offer
+        // price when the flow is launched (see purchaseOneTime).
+        val offers = selectBestOneTimeOffers(
+            pd.oneTimePurchaseOfferDetailsList.orEmpty(), pd.productId
+        )
+        if (offers.isEmpty()) {
+            loge(mname, "INAPP product has no eligible one-time offers: ${pd.productId}")
+            return
+        }
+
+        offers.forEachIndexed { _, offer ->
+            val billingPeriod = getOneTimeBillingPeriod(offer.purchaseOptionId ?: offer.offerId ?: pd.productId)
+            val planTitle = QueryUtils.getPlanTitle(billingPeriod)
+            val planId = offer.purchaseOptionId ?: offer.offerId ?: pd.productId
+
+            val pricingPhase = PricingPhase(
+                planTitle = planTitle,
+                recurringMode = RecurringMode.ORIGINAL,
+                price = offer.formattedPrice.removeSuffix(".00"),
+                currencyCode = offer.priceCurrencyCode,
+                billingCycleCount = 0,
+                billingPeriod = billingPeriod,
+                priceAmountMicros = offer.priceAmountMicros,
+                freeTrialPeriod = 0,
+                discountPercent = oneTimeDiscountPercent(offer)
+            )
+
+            val productDetail = ProductDetail(
+                productId = pd.productId,
+                planId = planId,
+                productTitle = planTitle,
+                productType = ProductType.INAPP,
+                pricingDetails = listOf(pricingPhase)
+            )
+            this.productDetails.add(productDetail)
+            addDetail(QueryProductDetail(productDetail, pd, null, offer))
+            logd(mname, "INAPP offer selected: option=${offer.purchaseOptionId}, " +
+                "offerId=${offer.offerId}, price=${offer.formattedPrice}, " +
+                "discountPercent=${pricingPhase.discountPercent}, planId=$planId")
+        }
+    }
+
+    private fun buildSubsPricingPhases(offer: ProductDetails.SubscriptionOfferDetails) =
+        arrayListOf<PricingPhase>().also { pricingPhaseList ->
+            offer.pricingPhases.pricingPhaseList.forEach { pricingPhaseItem ->
+                val pricingPhase = PricingPhase()
+                if (pricingPhaseItem.formattedPrice.equals(
+                        "Free",
+                        ignoreCase = true
+                    )
+                ) {
+                    pricingPhase.recurringMode = RecurringMode.FREE
+                    pricingPhase.freeTrialPeriod = queryUtils.getTrialDay(offer)
+                    pricingPhase.billingCycleCount = 0
+                } else if (pricingPhaseItem.recurrenceMode == 1) {
+                    pricingPhase.recurringMode = RecurringMode.ORIGINAL
+                    pricingPhase.freeTrialPeriod = 0
+                    pricingPhase.billingCycleCount = 0
+                } else if (pricingPhaseItem.recurrenceMode == 2) {
+                    pricingPhase.recurringMode = RecurringMode.DISCOUNTED
+                    pricingPhase.freeTrialPeriod = 0
+                    pricingPhase.billingCycleCount =
+                        pricingPhaseItem.billingCycleCount
+                }
+                pricingPhase.planTitle =
+                    QueryUtils.getPlanTitle(pricingPhaseItem.billingPeriod)
+                pricingPhase.currencyCode = pricingPhaseItem.priceCurrencyCode
+                pricingPhase.billingPeriod = pricingPhaseItem.billingPeriod
+                pricingPhase.price =
+                    pricingPhaseItem.formattedPrice.removeSuffix(".00")
+                pricingPhase.priceAmountMicros = pricingPhaseItem.priceAmountMicros
+                pricingPhaseList.add(pricingPhase)
+            }
+        }
+
+    private fun addSubsProductDetails(
+        pd: ProductDetails,
+        mname: String,
+        addDetail: (QueryProductDetail) -> Unit
+    ) {
+        pd.subscriptionOfferDetails?.let { offersList ->
+            log(mname, "subs; offersList: ${offersList.size}")
+            offersList.forEach tag@{ offer ->
+                log(
+                    mname,
+                    "offer: ${offer.basePlanId}, ${offer.offerId}, ${offer.pricingPhases}"
+                )
+                val isExist =
+                    this.productDetails.any { it.productId == pd.productId && it.planId == offer.basePlanId }
+                val isExistInStore =
+                    storeProductDetails.any { it.productDetail.productId == pd.productId && it.productDetail.planId == offer.basePlanId }
+                logd(
+                    mname,
+                    "exist? $isExist, $isExistInStore, for $pd, ${offer.basePlanId}, ${pd.productId}"
+                )
+                if (isExist && isExistInStore) {
+                    logd(
+                        mname,
+                        "exist: ${storeProductDetails.size}, ${this.productDetails.size} $pd, ${offer.basePlanId}, ${pd.productId}"
+                    )
+                    loge(mname, "product already exists, skipping")
+                    return@tag
+                }
+
+                val pricingPhaseList = buildSubsPricingPhases(offer)
+
+                val productDetail = ProductDetail().apply {
+                    productId = pd.productId
+                    planId = offer.basePlanId
+                    productTitle = pd.title
+                    productType = ProductType.SUBS
+                    pricingDetails = pricingPhaseList
+                }
+                if (!isExist) {
+                    this.productDetails.add(productDetail)
+                }
+                if (!isExistInStore) {
+                    addDetail(QueryProductDetail(productDetail, pd, offer, null))
+                }
+                logd(
+                    mname,
+                    "product added: ${productDetail.productId}, ${productDetail.planId}, ${productDetail.productTitle}, ${productDetail.pricingDetails.map { it.price }}"
+                )
+            }
+        }
+    }
+
     private fun processProductList(pds: List<ProductDetails>) {
         val mname = this::processProductList.name
         val queryProductDetails = arrayListOf<QueryProductDetail>()
@@ -2482,130 +2713,9 @@ object InAppBillingHandler : KoinComponent {
             logd(mname, "product detail: $pd")
 
             when (pd.productType) {
-                ProductType.INAPP -> {
-                    // One-time products surface one raw entry per purchase option plus one
-                    // entry per offer attached to a purchase option. Group them and keep the
-                    // best (cheapest eligible) entry per purchase option so an eligible
-                    // discount offer shadows the base price of the same purchase option.
-                    // The selected offer's offerToken is what makes Play charge the offer
-                    // price when the flow is launched (see purchaseOneTime).
-                    val offers = selectBestOneTimeOffers(
-                        pd.oneTimePurchaseOfferDetailsList.orEmpty(), pd.productId
-                    )
-                    if (offers.isEmpty()) {
-                        loge(mname, "INAPP product has no eligible one-time offers: ${pd.productId}")
-                        return@forEach
-                    }
+                ProductType.INAPP -> addInAppProductDetails(pd, mname) { queryProductDetails.add(it) }
 
-                    offers.forEachIndexed { _, offer ->
-                        val billingPeriod = getOneTimeBillingPeriod(offer.purchaseOptionId ?: offer.offerId ?: pd.productId)
-                        val planTitle = QueryUtils.getPlanTitle(billingPeriod)
-                        val planId = offer.purchaseOptionId ?: offer.offerId ?: pd.productId
-
-                        val pricingPhase = PricingPhase(
-                            planTitle = planTitle,
-                            recurringMode = RecurringMode.ORIGINAL,
-                            price = offer.formattedPrice.removeSuffix(".00"),
-                            currencyCode = offer.priceCurrencyCode,
-                            billingCycleCount = 0,
-                            billingPeriod = billingPeriod,
-                            priceAmountMicros = offer.priceAmountMicros,
-                            freeTrialPeriod = 0,
-                            discountPercent = oneTimeDiscountPercent(offer)
-                        )
-
-                        val productDetail = ProductDetail(
-                            productId = pd.productId,
-                            planId = planId,
-                            productTitle = planTitle,
-                            productType = ProductType.INAPP,
-                            pricingDetails = listOf(pricingPhase)
-                        )
-                        this.productDetails.add(productDetail)
-                        queryProductDetails.add(QueryProductDetail(productDetail, pd, null, offer))
-                        logd(mname, "INAPP offer selected: option=${offer.purchaseOptionId}, " +
-                            "offerId=${offer.offerId}, price=${offer.formattedPrice}, " +
-                            "discountPercent=${pricingPhase.discountPercent}, planId=$planId")
-                    }
-                }
-
-                ProductType.SUBS -> {
-                    pd.subscriptionOfferDetails?.let { offersList ->
-                        log(mname, "subs; offersList: ${offersList.size}")
-                        offersList.forEach tag@{ offer ->
-                            log(
-                                mname,
-                                "offer: ${offer.basePlanId}, ${offer.offerId}, ${offer.pricingPhases}"
-                            )
-                            val isExist =
-                                this.productDetails.any { it.productId == pd.productId && it.planId == offer.basePlanId }
-                            val isExistInStore =
-                                storeProductDetails.any { it.productDetail.productId == pd.productId && it.productDetail.planId == offer.basePlanId }
-                            logd(
-                                mname,
-                                "exist? $isExist, $isExistInStore, for $pd, ${offer.basePlanId}, ${pd.productId}"
-                            )
-                            if (isExist && isExistInStore) {
-                                logd(
-                                    mname,
-                                    "exist: ${storeProductDetails.size}, ${this.productDetails.size} $pd, ${offer.basePlanId}, ${pd.productId}"
-                                )
-                                loge(mname, "product already exists, skipping")
-                                return@tag
-                            }
-
-                            val pricingPhaseList = arrayListOf<PricingPhase>()
-
-                            offer.pricingPhases.pricingPhaseList.forEach { pricingPhaseItem ->
-                                val pricingPhase = PricingPhase()
-                                if (pricingPhaseItem.formattedPrice.equals(
-                                        "Free",
-                                        ignoreCase = true
-                                    )
-                                ) {
-                                    pricingPhase.recurringMode = RecurringMode.FREE
-                                    pricingPhase.freeTrialPeriod = queryUtils.getTrialDay(offer)
-                                    pricingPhase.billingCycleCount = 0
-                                } else if (pricingPhaseItem.recurrenceMode == 1) {
-                                    pricingPhase.recurringMode = RecurringMode.ORIGINAL
-                                    pricingPhase.freeTrialPeriod = 0
-                                    pricingPhase.billingCycleCount = 0
-                                } else if (pricingPhaseItem.recurrenceMode == 2) {
-                                    pricingPhase.recurringMode = RecurringMode.DISCOUNTED
-                                    pricingPhase.freeTrialPeriod = 0
-                                    pricingPhase.billingCycleCount =
-                                        pricingPhaseItem.billingCycleCount
-                                }
-                                pricingPhase.planTitle =
-                                    QueryUtils.getPlanTitle(pricingPhaseItem.billingPeriod)
-                                pricingPhase.currencyCode = pricingPhaseItem.priceCurrencyCode
-                                pricingPhase.billingPeriod = pricingPhaseItem.billingPeriod
-                                pricingPhase.price =
-                                    pricingPhaseItem.formattedPrice.removeSuffix(".00")
-                                pricingPhase.priceAmountMicros = pricingPhaseItem.priceAmountMicros
-                                pricingPhaseList.add(pricingPhase)
-                            }
-
-                            val productDetail = ProductDetail().apply {
-                                productId = pd.productId
-                                planId = offer.basePlanId
-                                productTitle = pd.title
-                                productType = ProductType.SUBS
-                                pricingDetails = pricingPhaseList
-                            }
-                            if (!isExist) {
-                                this.productDetails.add(productDetail)
-                            }
-                            if (!isExistInStore) {
-                                queryProductDetails.add(QueryProductDetail(productDetail, pd, offer, null))
-                            }
-                            logd(
-                                mname,
-                                "product added: ${productDetail.productId}, ${productDetail.planId}, ${productDetail.productTitle}, ${productDetail.pricingDetails.map { it.price }}"
-                            )
-                        }
-                    }
-                }
+                ProductType.SUBS -> addSubsProductDetails(pd, mname) { queryProductDetails.add(it) }
             }
         }
 
@@ -3904,6 +4014,149 @@ object InAppBillingHandler : KoinComponent {
         val expiredRowIds: Set<Int>
     )
 
+    private fun preserveSubsRow(
+        sub: SubscriptionStatus,
+        preserved: MutableSet<String>,
+        preservedRowIds: MutableSet<Int>
+    ) {
+        if (sub.purchaseToken.isNotBlank()) preserved.add(sub.purchaseToken)
+        preservedRowIds.add(sub.id)
+    }
+
+    private suspend fun processSubsRowForValidation(
+        sub: SubscriptionStatus,
+        mname: String,
+        now: Long,
+        preserved: MutableSet<String>,
+        preservedRowIds: MutableSet<Int>,
+        expiredRowIds: MutableSet<Int>
+    ) {
+        try {
+            if (sub.purchaseToken.isBlank()) {
+                logd(mname, "SUBS row id=${sub.id} has blank token; preserving by row id")
+                preserveSubsRow(sub, preserved, preservedRowIds)
+                return
+            }
+
+            // Read-only fallback: validation must never mint a fresh identity.
+            val effectiveAccountId = sub.accountId.ifEmpty { billingBackendClient.peekStoredCid() }
+            val deviceId = billingBackendClient.getDeviceIdForCid(effectiveAccountId)
+            if (deviceId.isBlank()) {
+                loge(mname, "SUBS row id=${sub.id}: did unavailable for cid=${effectiveAccountId.take(8)}; preserving (fail-safe)")
+                preserveSubsRow(sub, preserved, preservedRowIds)
+                return
+            }
+            val purchaseDetailForQuery = PurchaseDetail(
+                productId = sub.productId,
+                planId = sub.planId,
+                productTitle = sub.productTitle,
+                state = sub.state,
+                planTitle = "",
+                purchaseToken = sub.purchaseToken,
+                productType = ProductType.SUBS,
+                purchaseTime = sub.purchaseTime.toString(),
+                purchaseTimeMillis = sub.purchaseTime,
+                isAutoRenewing = false, // Not used in entitlement query
+                accountId = effectiveAccountId,
+                deviceId = deviceId,
+                payload = sub.developerPayload,
+                expiryTime = sub.billingExpiry,
+                status = sub.status,
+                windowDays = sub.windowDays,
+                orderId = sub.orderId
+            )
+
+            val result = try {
+                billingBackendClient.queryEntitlement(
+                    effectiveAccountId, deviceId, purchaseDetailForQuery, sub.purchaseToken
+                )
+            } catch (serverEx: Exception) {
+                loge(mname, "server entitlement check failed for token=${sub.purchaseToken.take(8)}: ${serverEx.message}", serverEx)
+                preserveSubsRow(sub, preserved, preservedRowIds)
+                return
+            }
+
+            processSubsEntitlementResult(result, sub, now, mname, preserved, preservedRowIds, expiredRowIds)
+        } catch (e: Exception) {
+            loge(mname, "unexpected error checking SUBS entitlement for id=${sub.id}: ${e.message}", e)
+            preserveSubsRow(sub, preserved, preservedRowIds)
+        }
+    }
+
+    private suspend fun processSubsEntitlementResult(
+        result: QueryEntitlementResult,
+        sub: SubscriptionStatus,
+        now: Long,
+        mname: String,
+        preserved: MutableSet<String>,
+        preservedRowIds: MutableSet<Int>,
+        expiredRowIds: MutableSet<Int>
+    ) {
+        when (result) {
+            is QueryEntitlementResult.Unauthorized -> {
+                logd(mname, "SUBS token=${sub.purchaseToken.take(8)}: server 401; preserving (auth failure is not expiry)")
+                InAppBillingHandler.handleUnauthorized401(
+                    ServerApiError.Operation.ACKNOWLEDGE, result.accountId, result.deviceId
+                )
+                preserveSubsRow(sub, preserved, preservedRowIds)
+            }
+            is QueryEntitlementResult.Conflict,
+            is QueryEntitlementResult.Transient,
+            is QueryEntitlementResult.Failure -> {
+                logd(mname, "SUBS token=${sub.purchaseToken.take(8)}: non-definitive server result; preserving (fail-safe)")
+                preserveSubsRow(sub, preserved, preservedRowIds)
+            }
+            is QueryEntitlementResult.Expired -> {
+                logd(mname, "SUBS token=${sub.purchaseToken.take(8)}: server authoritatively confirms expired; allowing expiry")
+                expiredRowIds.add(sub.id)
+            }
+            is QueryEntitlementResult.Success -> {
+                processSubsSuccessValidation(
+                    sub, result.purchase, now, mname, preserved, preservedRowIds, expiredRowIds
+                )
+            }
+        }
+    }
+
+    private suspend fun processSubsSuccessValidation(
+        sub: SubscriptionStatus,
+        updatedDetail: PurchaseDetail,
+        now: Long,
+        mname: String,
+        preserved: MutableSet<String>,
+        preservedRowIds: MutableSet<Int>,
+        expiredRowIds: MutableSet<Int>
+    ) {
+        val serverAnswered = updatedDetail.payload.isNotEmpty() ||
+            updatedDetail.expiryTime > 0L
+        if (!serverAnswered) {
+            logd(mname, "SUBS token=${sub.purchaseToken.take(8)}: empty entitlement response (server had no answer); preserving (fail-safe)")
+            preserveSubsRow(sub, preserved, preservedRowIds)
+        } else {
+            val tunnelExpiry = getExpiryFromPayload(updatedDetail.payload) ?: 0L
+            val serverExpiryFuture = updatedDetail.expiryTime > now &&
+                updatedDetail.expiryTime != Long.MAX_VALUE
+
+            if (serverExpiryFuture) {
+                logd(mname, "SUBS entitlement for token=${sub.purchaseToken.take(8)}: " +
+                    "tunnelExpiry=$tunnelExpiry, billingExpiry=${sub.billingExpiry}; " +
+                    "server confirms a future billing expiry, preserving + re-anchoring")
+                preserveSubsRow(sub, preserved, preservedRowIds)
+                subscriptionStateMachine.refreshBillingExpiryFromServer(
+                    sub.purchaseToken, updatedDetail.expiryTime
+                )
+            } else if (tunnelExpiry > now) {
+                logd(mname, "SUBS entitlement for token=${sub.purchaseToken.take(8)}: " +
+                    "tunnelExpiry=$tunnelExpiry still valid; preserving")
+                preserveSubsRow(sub, preserved, preservedRowIds)
+            } else {
+                logw(mname, "SUBS token=${sub.purchaseToken.take(8)}: server expiry past " +
+                    "(${updatedDetail.expiryTime}), tunnelExpiry=$tunnelExpiry ended; allowing expiry")
+                expiredRowIds.add(sub.id)
+            }
+        }
+    }
+
     private suspend fun validateSubsWithServerBeforeExpiry(): PreservedPurchaseRows? {
         val mname = "validateSubsWithServerBeforeExpiry"
         try {
@@ -3917,111 +4170,9 @@ object InAppBillingHandler : KoinComponent {
             val preserved = mutableSetOf<String>()
             val preservedRowIds = mutableSetOf<Int>()
             val expiredRowIds = mutableSetOf<Int>()
-            fun preserve(sub: SubscriptionStatus) {
-                if (sub.purchaseToken.isNotBlank()) preserved.add(sub.purchaseToken)
-                preservedRowIds.add(sub.id)
-            }
             val now = System.currentTimeMillis()
             for (sub in activeSubsRows) {
-                try {
-                    if (sub.purchaseToken.isBlank()) {
-                        logd(mname, "SUBS row id=${sub.id} has blank token; preserving by row id")
-                        preserve(sub)
-                        continue
-                    }
-
-                    // Read-only fallback: validation must never mint a fresh identity.
-                    val effectiveAccountId = sub.accountId.ifEmpty { billingBackendClient.peekStoredCid() }
-                    val deviceId = billingBackendClient.getDeviceIdForCid(effectiveAccountId)
-                    if (deviceId.isBlank()) {
-                        loge(mname, "SUBS row id=${sub.id}: did unavailable for cid=${effectiveAccountId.take(8)}; preserving (fail-safe)")
-                        preserve(sub)
-                        continue
-                    }
-                    val purchaseDetailForQuery = PurchaseDetail(
-                        productId = sub.productId,
-                        planId = sub.planId,
-                        productTitle = sub.productTitle,
-                        state = sub.state,
-                        planTitle = "",
-                        purchaseToken = sub.purchaseToken,
-                        productType = ProductType.SUBS,
-                        purchaseTime = sub.purchaseTime.toString(),
-                        purchaseTimeMillis = sub.purchaseTime,
-                        isAutoRenewing = false, // Not used in entitlement query
-                        accountId = effectiveAccountId,
-                        deviceId = deviceId,
-                        payload = sub.developerPayload,
-                        expiryTime = sub.billingExpiry,
-                        status = sub.status,
-                        windowDays = sub.windowDays,
-                        orderId = sub.orderId
-                    )
-
-                    val result = try {
-                        billingBackendClient.queryEntitlement(
-                            effectiveAccountId, deviceId, purchaseDetailForQuery, sub.purchaseToken
-                        )
-                    } catch (serverEx: Exception) {
-                        loge(mname, "server entitlement check failed for token=${sub.purchaseToken.take(8)}: ${serverEx.message}", serverEx)
-                        preserve(sub)
-                        continue
-                    }
-
-                    when (result) {
-                        is QueryEntitlementResult.Unauthorized -> {
-                            logd(mname, "SUBS token=${sub.purchaseToken.take(8)}: server 401; preserving (auth failure is not expiry)")
-                            InAppBillingHandler.handleUnauthorized401(
-                                ServerApiError.Operation.ACKNOWLEDGE, result.accountId, result.deviceId
-                            )
-                            preserve(sub)
-                        }
-                        is QueryEntitlementResult.Conflict,
-                        is QueryEntitlementResult.Transient,
-                        is QueryEntitlementResult.Failure -> {
-                            logd(mname, "SUBS token=${sub.purchaseToken.take(8)}: non-definitive server result; preserving (fail-safe)")
-                            preserve(sub)
-                        }
-                        is QueryEntitlementResult.Expired -> {
-                            logd(mname, "SUBS token=${sub.purchaseToken.take(8)}: server authoritatively confirms expired; allowing expiry")
-                            expiredRowIds.add(sub.id)
-                        }
-                        is QueryEntitlementResult.Success -> {
-                            val updatedDetail = result.purchase
-                            val serverAnswered = updatedDetail.payload.isNotEmpty() ||
-                                updatedDetail.expiryTime > 0L
-                            if (!serverAnswered) {
-                                logd(mname, "SUBS token=${sub.purchaseToken.take(8)}: empty entitlement response (server had no answer); preserving (fail-safe)")
-                                preserve(sub)
-                            } else {
-                                val tunnelExpiry = getExpiryFromPayload(updatedDetail.payload) ?: 0L
-                                val serverExpiryFuture = updatedDetail.expiryTime > now &&
-                                    updatedDetail.expiryTime != Long.MAX_VALUE
-
-                                if (serverExpiryFuture) {
-                                    logd(mname, "SUBS entitlement for token=${sub.purchaseToken.take(8)}: " +
-                                        "tunnelExpiry=$tunnelExpiry, billingExpiry=${sub.billingExpiry}; " +
-                                        "server confirms a future billing expiry, preserving + re-anchoring")
-                                    preserve(sub)
-                                    subscriptionStateMachine.refreshBillingExpiryFromServer(
-                                        sub.purchaseToken, updatedDetail.expiryTime
-                                    )
-                                } else if (tunnelExpiry > now) {
-                                    logd(mname, "SUBS entitlement for token=${sub.purchaseToken.take(8)}: " +
-                                        "tunnelExpiry=$tunnelExpiry still valid; preserving")
-                                    preserve(sub)
-                                } else {
-                                    logw(mname, "SUBS token=${sub.purchaseToken.take(8)}: server expiry past " +
-                                        "(${updatedDetail.expiryTime}), tunnelExpiry=$tunnelExpiry ended; allowing expiry")
-                                    expiredRowIds.add(sub.id)
-                                }
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    loge(mname, "unexpected error checking SUBS entitlement for id=${sub.id}: ${e.message}", e)
-                    preserve(sub)
-                }
+                processSubsRowForValidation(sub, mname, now, preserved, preservedRowIds, expiredRowIds)
             }
 
             logd(mname, "validation complete: preserved=${preserved.size}/${activeSubsRows.size} token(s)")

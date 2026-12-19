@@ -869,7 +869,8 @@ class RethinkBlocklistFragment :
         // dialog against a finishing activity leaks its window. The sticky Error state
         // is reset on the next entry to this screen (see maybeResetStaleTerminalDownloadState).
         val a = activity
-        if (a == null || !isAdded || a.isFinishing || a.isDestroyed) return
+        if (a == null || !isAdded || a.isFinishing) return
+        if (a.isDestroyed) return
 
         val builder = MaterialAlertDialogBuilder(a, R.style.App_Dialog_NoDim)
         builder.setTitle(R.string.download_update_dialog_failure_title)

@@ -3271,7 +3271,8 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Network
         val isAuto = InternetProtocol.isAuto(persistentState.internetProtocolType)
         // in auto mode, assume v4 route is available if only v6 route is available, which is true
         // for scenarios like 464Xlat and other 4to6 translation mechanisms
-        if (ROUTE4IN6 && isAuto && (has6 && !has4)) {
+        val isV6OnlyRoute = has6 && !has4
+        if (ROUTE4IN6 && isAuto && isV6OnlyRoute) {
             Logger.w(LOG_TAG_VPN, "Adding v4 route in v6-only network")
             has4 = true
         }
@@ -3597,110 +3598,126 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Network
         return b
     }
 
+    private fun excludedIpv4Cidrs(): MutableList<IPUtil.CIDR> {
+        val ipsToExclude: MutableList<IPUtil.CIDR> = ArrayList()
+
+        // loopback
+        ipsToExclude.add(IPUtil.CIDR("127.0.0.0", 8))
+        // lan: tools.ietf.org/html/rfc1918
+        ipsToExclude.add(IPUtil.CIDR("10.0.0.0", 8))
+        ipsToExclude.add(IPUtil.CIDR("172.16.0.0", 12))
+        ipsToExclude.add(IPUtil.CIDR("192.168.0.0", 16))
+        // link local
+        ipsToExclude.add(IPUtil.CIDR("169.254.0.0", 16))
+        // Broadcast
+        ipsToExclude.add(IPUtil.CIDR("224.0.0.0", 3))
+
+        // https://en.wikipedia.org/wiki/Mobile_country_code
+        val config = resources.configuration
+        // for WiFi calling, Verizon, T-Mobile, Germany Telefónica, SFR France
+        val isMcc310 = config.mcc == 310
+        val isMcc310MncMatch = config.mnc == 160 || config.mnc == 200 || config.mnc == 210 ||
+            config.mnc == 220 || config.mnc == 230 || config.mnc == 240 ||
+            config.mnc == 250 || config.mnc == 260 || config.mnc == 270 ||
+            config.mnc == 310 || config.mnc == 490 || config.mnc == 660 ||
+            config.mnc == 800
+        if (isMcc310 && isMcc310MncMatch) {
+            ipsToExclude.add(IPUtil.CIDR("66.94.2.0", 24))
+            ipsToExclude.add(IPUtil.CIDR("66.94.6.0", 23))
+            ipsToExclude.add(IPUtil.CIDR("66.94.8.0", 22))
+            ipsToExclude.add(IPUtil.CIDR("208.54.0.0", 16))
+        }
+
+        val isMcc310MncBlock = config.mnc == 4 || config.mnc == 5 || config.mnc == 6 ||
+            config.mnc == 10 || config.mnc == 12 || config.mnc == 13 ||
+            config.mnc == 350 || config.mnc == 590 || config.mnc == 820 ||
+            config.mnc == 890 || config.mnc == 910
+        val isMcc311MncBlock = config.mnc == 12 || config.mnc == 110 ||
+            (config.mnc in 270..289) || config.mnc == 390 ||
+            (config.mnc in 480..489) || config.mnc == 590
+        val isMcc310Block = config.mcc == 310 && isMcc310MncBlock
+        val isMcc311Block = config.mcc == 311 && isMcc311MncBlock
+        val isMcc312Block = config.mcc == 312 && (config.mnc == 770)
+        if (isMcc310Block || isMcc311Block || isMcc312Block) {
+            ipsToExclude.add(IPUtil.CIDR("66.174.0.0", 16)) // 66.174.0.0 - 66.174.255.255
+            ipsToExclude.add(IPUtil.CIDR("66.82.0.0", 15)) // 69.82.0.0 - 69.83.255.255
+            ipsToExclude.add(IPUtil.CIDR("69.96.0.0", 13)) // 69.96.0.0 - 69.103.255.255
+            ipsToExclude.add(IPUtil.CIDR("70.192.0.0", 11)) // 70.192.0.0 - 70.223.255.255
+            ipsToExclude.add(IPUtil.CIDR("97.128.0.0", 9)) // 97.128.0.0 - 97.255.255.255
+            ipsToExclude.add(IPUtil.CIDR("174.192.0.0", 9)) // 174.192.0.0 - 174.255.255.255
+            ipsToExclude.add(IPUtil.CIDR("72.96.0.0", 9)) // 72.96.0.0 - 72.127.255.255
+            ipsToExclude.add(IPUtil.CIDR("75.192.0.0", 9)) // 75.192.0.0 - 75.255.255.255
+            ipsToExclude.add(IPUtil.CIDR("97.0.0.0", 10)) // 97.0.0.0 - 97.63.255.255
+        }
+
+        if (config.mnc == 10 && config.mcc == 208)
+            ipsToExclude.add(IPUtil.CIDR("10.151.0.0", 24))
+
+        if (config.mnc == 3 && config.mcc == 262) {
+            ipsToExclude.add(IPUtil.CIDR("213.20.0.0", 16))
+            ipsToExclude.add(IPUtil.CIDR("62.52.0.0", 14))
+        }
+
+        return ipsToExclude
+    }
+
+    private fun addExcludedRoutes4(b: Builder, ipsToExclude: MutableList<IPUtil.CIDR>) {
+        try {
+            var start: InetAddress? = InetAddress.getByName(Constants.UNSPECIFIED_IP_IPV4)
+            ipsToExclude.forEach { exclude ->
+                start = addExcludedRoute4For(b, start, exclude)
+            }
+        } catch (ex: SocketException) {
+            Logger.e(LOG_TAG_VPN, "addRoute4: ${ex.message}", ex)
+        } catch (ex: UnknownHostException) {
+            Logger.e(LOG_TAG_VPN, "addRoute4: ${ex.message}", ex)
+        }
+    }
+
+    private fun addExcludedRoute4For(b: Builder, start: InetAddress?, exclude: IPUtil.CIDR): InetAddress? {
+        val include = IPUtil.toCIDR(start, IPUtil.minus1(exclude.start))
+        include?.forEach {
+            try {
+                it.address?.let { it1 -> b.addRoute(it1, it.prefix) }
+            } catch (ex: Exception) {
+                Logger.e(LOG_TAG_VPN, "exception while adding route: ${ex.message}", ex)
+            }
+        }
+        val next = IPUtil.plus1(exclude.end)
+        if (IPUtil.toLong(next) > IPUtil.toLong(start)) return next
+        return start
+    }
+
+    private fun addCustomLanRoutes4(b: Builder) {
+        // gateway
+        val gatewayIp4 = persistentState.customLanGatewayIpv4
+        val ipParts = gatewayIp4.split("/")
+        val gwIp4 = ipParts[0]
+        val prefixGwIp4 = ipParts[1].toIntOrNull() ?: 32
+        b.addRoute(HostName(gwIp4).toString(), prefixGwIp4)
+        // dns
+        val customDns4 = persistentState.customLanDnsIpv4
+        val dnsIpParts = customDns4.split("/")
+        val dnsIp4 = dnsIpParts[0]
+        val prefixDnsIp4 = dnsIpParts[1].toIntOrNull() ?: 32
+        b.addRoute(HostName(dnsIp4).toString(), prefixDnsIp4)
+        // router
+        val router4 = persistentState.customLanRouterIpv4
+        val routerIpParts = router4.split("/")
+        val routerIp4 = routerIpParts[0]
+        val prefixRouterIp4 = routerIpParts[1].toIntOrNull() ?: 32
+        b.addRoute(HostName(routerIp4).toString(), prefixRouterIp4)
+    }
+
     private fun addRoute4(b: Builder): Builder {
         // TODO: as of now, vpn lockdown mode is not handled, check if this is required
         if (persistentState.privateIps) {
             Logger.i(LOG_TAG_VPN, "addRoute4: privateIps is true, adding routes")
-            // https://developer.android.com/reference/android/net/VpnService.Builder.html#addRoute(java.lang.String,%20int)
-            // Adds a route to the VPN's routing table. The VPN will forward all traffic to the
-            // destination through the VPN interface. The destination is specified by address and
-            // prefixLength.
-            // ref: github.com/celzero/rethink-app/issues/26
-            // github.com/M66B/NetGuard/blob/master/app/src/main/java/eu/faircode/netguard/ServiceSinkhole.java#L1276-L1353
-            val ipsToExclude: MutableList<IPUtil.CIDR> = ArrayList()
-
-            // loopback
-            ipsToExclude.add(IPUtil.CIDR("127.0.0.0", 8))
-            // lan: tools.ietf.org/html/rfc1918
-            ipsToExclude.add(IPUtil.CIDR("10.0.0.0", 8))
-            ipsToExclude.add(IPUtil.CIDR("172.16.0.0", 12))
-            ipsToExclude.add(IPUtil.CIDR("192.168.0.0", 16))
-            // link local
-            ipsToExclude.add(IPUtil.CIDR("169.254.0.0", 16))
-            // Broadcast
-            ipsToExclude.add(IPUtil.CIDR("224.0.0.0", 3))
-
-            // https://en.wikipedia.org/wiki/Mobile_country_code
-            val config = resources.configuration
-            // for WiFi calling, Verizon, T-Mobile, Germany Telefónica, SFR France
-            if (config.mcc == 310 && (config.mnc == 160 || config.mnc == 200 || config.mnc == 210 ||
-                        config.mnc == 220 || config.mnc == 230 || config.mnc == 240 ||
-                        config.mnc == 250 || config.mnc == 260 || config.mnc == 270 ||
-                        config.mnc == 310 || config.mnc == 490 || config.mnc == 660 ||
-                        config.mnc == 800)) {
-                ipsToExclude.add(IPUtil.CIDR("66.94.2.0", 24))
-                ipsToExclude.add(IPUtil.CIDR("66.94.6.0", 23))
-                ipsToExclude.add(IPUtil.CIDR("66.94.8.0", 22))
-                ipsToExclude.add(IPUtil.CIDR("208.54.0.0", 16))
-            }
-
-            if ((config.mcc == 310 && (config.mnc == 4 || config.mnc == 5 || config.mnc == 6 ||
-                        config.mnc == 10 || config.mnc == 12 || config.mnc == 13 ||
-                        config.mnc == 350 || config.mnc == 590 || config.mnc == 820 ||
-                        config.mnc == 890 || config.mnc == 910)) ||
-                        (config.mcc == 311 && (config.mnc == 12 || config.mnc == 110 ||
-                        (config.mnc in 270..289) || config.mnc == 390 ||
-                        (config.mnc in 480..489) || config.mnc == 590)) ||
-                        (config.mcc == 312 && (config.mnc == 770))) {
-                ipsToExclude.add(IPUtil.CIDR("66.174.0.0", 16)) // 66.174.0.0 - 66.174.255.255
-                ipsToExclude.add(IPUtil.CIDR("66.82.0.0", 15)) // 69.82.0.0 - 69.83.255.255
-                ipsToExclude.add(IPUtil.CIDR("69.96.0.0", 13)) // 69.96.0.0 - 69.103.255.255
-                ipsToExclude.add(IPUtil.CIDR("70.192.0.0", 11)) // 70.192.0.0 - 70.223.255.255
-                ipsToExclude.add(IPUtil.CIDR("97.128.0.0", 9)) // 97.128.0.0 - 97.255.255.255
-                ipsToExclude.add(IPUtil.CIDR("174.192.0.0", 9)) // 174.192.0.0 - 174.255.255.255
-                ipsToExclude.add(IPUtil.CIDR("72.96.0.0", 9)) // 72.96.0.0 - 72.127.255.255
-                ipsToExclude.add(IPUtil.CIDR("75.192.0.0", 9)) // 75.192.0.0 - 75.255.255.255
-                ipsToExclude.add(IPUtil.CIDR("97.0.0.0", 10)) // 97.0.0.0 - 97.63.255.255
-            }
-
-            if (config.mnc == 10 && config.mcc == 208)
-                ipsToExclude.add(IPUtil.CIDR("10.151.0.0", 24))
-
-            if (config.mnc == 3 && config.mcc == 262) {
-                ipsToExclude.add(IPUtil.CIDR("213.20.0.0", 16))
-                ipsToExclude.add(IPUtil.CIDR("62.52.0.0", 14))
-            }
-
+            val ipsToExclude = excludedIpv4Cidrs()
             ipsToExclude.sort()
-
-            try {
-                var start: InetAddress? = InetAddress.getByName(Constants.UNSPECIFIED_IP_IPV4)
-                ipsToExclude.forEach { exclude ->
-                    val include = IPUtil.toCIDR(start, IPUtil.minus1(exclude.start))
-                    include?.forEach {
-                        try {
-                            it.address?.let { it1 -> b.addRoute(it1, it.prefix) }
-                        } catch (ex: Exception) {
-                            Logger.e(LOG_TAG_VPN, "exception while adding route: ${ex.message}", ex)
-                        }
-                    }
-                    val next = IPUtil.plus1(exclude.end)
-                    if (IPUtil.toLong(next) > IPUtil.toLong(start)) start = next
-                }
-            } catch (ex: SocketException) {
-                Logger.e(LOG_TAG_VPN, "addRoute4: ${ex.message}", ex)
-            } catch (ex: UnknownHostException) {
-                Logger.e(LOG_TAG_VPN, "addRoute4: ${ex.message}", ex)
-            }
+            addExcludedRoutes4(b, ipsToExclude)
             if (persistentState.customLanIpMode) {
-                // gateway
-                val gatewayIp4 = persistentState.customLanGatewayIpv4
-                val ipParts = gatewayIp4.split("/")
-                val gwIp4 = ipParts[0]
-                val prefixGwIp4 = ipParts[1].toIntOrNull() ?: 32
-                b.addRoute(HostName(gwIp4).toString(), prefixGwIp4)
-                // dns
-                val customDns4 = persistentState.customLanDnsIpv4
-                val dnsIpParts = customDns4.split("/")
-                val dnsIp4 = dnsIpParts[0]
-                val prefixDnsIp4 = dnsIpParts[1].toIntOrNull() ?: 32
-                b.addRoute(HostName(dnsIp4).toString(), prefixDnsIp4)
-                // router
-                val router4 = persistentState.customLanRouterIpv4
-                val routerIpParts = router4.split("/")
-                val routerIp4 = routerIpParts[0]
-                val prefixRouterIp4 = routerIpParts[1].toIntOrNull() ?: 32
-                b.addRoute(HostName(routerIp4).toString(), prefixRouterIp4)
+                addCustomLanRoutes4(b)
             } else {
                 b.addRoute(LanIp.GATEWAY.make(IPV4_TEMPLATE), 32)
                 b.addRoute(LanIp.DNS.make(IPV4_TEMPLATE), 32)

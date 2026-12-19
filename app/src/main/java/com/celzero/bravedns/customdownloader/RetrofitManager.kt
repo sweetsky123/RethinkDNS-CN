@@ -268,20 +268,23 @@ class RetrofitManager private constructor() {
             }
             val out = mutableMapOf<String, List<InetAddress>>()
             for (i in urls.indices) {
-                val host = urls[i].toUri().host ?: continue
+                val host = urls[i].toUri().host ?: ""
                 if (host.isEmpty() || out.containsKey(host)) continue
                 // getByName does NOT perform a lookup for literal IP strings; it parses them
                 // directly (same assumption the existing getByIp helper relies on). Skip any
                 // malformed entry instead of failing the whole table.
                 val parsed = ips[i].split(',').mapNotNull { token ->
                     val t = token.trim()
-                    if (t.isEmpty()) return@mapNotNull null
-                    try {
-                        // If a literal IP address is supplied, only the validity of the address
-                        // format is checked.
-                        InetAddress.getByName(t)
-                    } catch (_: Exception) {
+                    if (t.isEmpty()) {
                         null
+                    } else {
+                        try {
+                            // If a literal IP address is supplied, only the validity of the address
+                            // format is checked.
+                            InetAddress.getByName(t)
+                        } catch (_: Exception) {
+                            null
+                        }
                     }
                 }
                 if (parsed.isNotEmpty()) out[host] = parsed

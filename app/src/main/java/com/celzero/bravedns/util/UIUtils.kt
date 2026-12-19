@@ -765,7 +765,8 @@ object UIUtils {
         if (minutes > 0) {
             result.append("$minutes ${context.getString(R.string.lbl_min)} ")
         }
-        if (seconds > 0 || (days == 0 && hours == 0 && minutes == 0)) {
+        val noLargerUnits = days == 0 && hours == 0 && minutes == 0
+        if (seconds > 0 || noLargerUnits) {
             result.append("$seconds ${context.getString(R.string.lbl_sec)} ")
         }
 

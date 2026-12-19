@@ -394,6 +394,61 @@ class BugReportFilesBottomSheet : BaseBottomSheetDialogFragment() {
         }
     }
 
+    private fun addZipArchiveEntries(
+        zf: ZipFile,
+        zos: ZipOutputStream,
+        addedEntries: MutableSet<String>
+    ) {
+        val entries = zf.entries()
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            if (!entry.isDirectory && !addedEntries.contains(entry.name)) {
+                // Only add if not already present
+                addedEntries.add(entry.name)
+
+                val newEntry = ZipEntry(entry.name)
+                zos.putNextEntry(newEntry)
+                zf.getInputStream(entry).use { input ->
+                    input.copyTo(zos)
+                }
+                zos.closeEntry()
+            }
+        }
+    }
+
+    private fun addZipFileEntry(
+        file: File,
+        zos: ZipOutputStream,
+        addedEntries: MutableSet<String>
+    ) {
+        // regular file - skip if already added
+        if (!addedEntries.contains(file.name)) {
+            addedEntries.add(file.name)
+
+            val entry = ZipEntry(file.name)
+            zos.putNextEntry(entry)
+            FileInputStream(file).use { input ->
+                input.copyTo(zos)
+            }
+            zos.closeEntry()
+        }
+    }
+
+    private fun combineZipFile(
+        file: File,
+        zos: ZipOutputStream,
+        addedEntries: MutableSet<String>
+    ) {
+        if (file.extension == "zip") {
+            // If the file is already a zip, extract and add its contents
+            ZipFile(file).use { zf ->
+                addZipArchiveEntries(zf, zos, addedEntries)
+            }
+        } else {
+            addZipFileEntry(file, zos, addedEntries)
+        }
+    }
+
     private fun createCombinedZip(files: List<File>): android.net.Uri? {
         val tempDir = requireContext().cacheDir
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -404,38 +459,7 @@ class BugReportFilesBottomSheet : BaseBottomSheetDialogFragment() {
             
             ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
                 files.forEach { file ->
-                    if (file.extension == "zip") {
-                        // If the file is already a zip, extract and add its contents
-                        ZipFile(file).use { zf ->
-                            val entries = zf.entries()
-                            while (entries.hasMoreElements()) {
-                                val entry = entries.nextElement()
-                                if (!entry.isDirectory && !addedEntries.contains(entry.name)) {
-                                    // Only add if not already present
-                                    addedEntries.add(entry.name)
-                                    
-                                    val newEntry = ZipEntry(entry.name)
-                                    zos.putNextEntry(newEntry)
-                                    zf.getInputStream(entry).use { input ->
-                                        input.copyTo(zos)
-                                    }
-                                    zos.closeEntry()
-                                }
-                            }
-                        }
-                    } else {
-                        // regular file - skip if already added
-                        if (!addedEntries.contains(file.name)) {
-                            addedEntries.add(file.name)
-                            
-                            val entry = ZipEntry(file.name)
-                            zos.putNextEntry(entry)
-                            FileInputStream(file).use { input ->
-                                input.copyTo(zos)
-                            }
-                            zos.closeEntry()
-                        }
-                    }
+                    combineZipFile(file, zos, addedEntries)
                 }
             }
 

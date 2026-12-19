@@ -1567,7 +1567,8 @@ class RpnConfigDetailActivity : BaseActivity(R.layout.activity_rpn_config_detail
         } else {
             permissionErrorLayout.visibility = View.GONE
         }
-        if (sw.isChecked && hasConfiguredSsids && hasPermissions && !isLocationEnabled) {
+        val showLocationError = sw.isChecked && hasConfiguredSsids && hasPermissions
+        if (showLocationError && !isLocationEnabled) {
             Logger.vv(LOG_TAG_UI, "Showing SSID location error layout")
             locationErrorLayout.visibility = View.VISIBLE
         } else {

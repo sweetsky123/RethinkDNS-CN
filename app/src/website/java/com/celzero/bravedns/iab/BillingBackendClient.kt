@@ -894,6 +894,31 @@ class BillingBackendClient(
      * @param caller   Name of the calling method, used only in log messages.
      * @param attempt  Lambda that performs one HTTP call given a resolved [ApiHandle].
      */
+    private fun parseAckResponse(
+        response: Response<JsonObject?>,
+        httpCode: Int,
+        errorBody: String?,
+        caller: String,
+        handle: ApiHandle
+    ): Pair<Boolean, String> {
+        val bodyStr = response.body()?.toString()
+        val rawForParsing = bodyStr?.takeIf { it.isNotBlank() }
+            ?: errorBody
+        if (DEBUG) Logger.d(LOG_IAB, "$TAG $caller [${handle.envLabel}]: body=$rawForParsing")
+
+        return when (val result = RpnPurchaseAckServerResponse.from(rawForParsing, httpCode)) {
+            is RpnPurchaseAckServerResponse.Ok -> {
+                Logger.d(LOG_IAB, "$TAG $caller [${handle.envLabel}]: ack ok, hasEntitlement=${result.payload.hasEntitlement}")
+                Pair(true, result.payload.developerPayload.orEmpty())
+            }
+            is RpnPurchaseAckServerResponse.Err -> {
+                // Business-level error (e.g. invalid token): do not retry.
+                Logger.e(LOG_IAB, "$TAG $caller [${handle.envLabel}]: server business error: ${result.payload}")
+                Pair(false, "Server error: ${result.payload.error}")
+            }
+        }
+    }
+
     private suspend fun executeAckWithRetry(
         caller: String,
         accountId: String,
@@ -944,35 +969,14 @@ class BillingBackendClient(
 
                 if (httpCode == 429) {
                     Logger.w(LOG_IAB, "$TAG $caller [${handle.envLabel}]: 429 too many req, retrying with timeout $errorBody")
-                    continue
-                }
-
-                if (httpCode in 400..499) {
+                } else if (httpCode in 400..499) {
                     Logger.e(LOG_IAB, "$TAG $caller [${handle.envLabel}]: permanent client error $httpCode not retrying; $errorBody")
                     return Pair(false, "Client error: $httpCode")
-                }
-
-                if (httpCode >= 500) {
+                } else if (httpCode >= 500) {
                     lastFailureMsg = "Server error: $httpCode"
                     Logger.w(LOG_IAB, "$TAG $caller [${handle.envLabel}]: attempt ${attemptIndex + 1} server error $httpCode, will retry; $errorBody")
-                    continue
-                }
-
-                val bodyStr = response.body()?.toString()
-                val rawForParsing = bodyStr?.takeIf { it.isNotBlank() }
-                    ?: errorBody
-                if (DEBUG) Logger.d(LOG_IAB, "$TAG $caller [${handle.envLabel}]: body=$rawForParsing")
-
-                return when (val result = RpnPurchaseAckServerResponse.from(rawForParsing, httpCode)) {
-                    is RpnPurchaseAckServerResponse.Ok -> {
-                        Logger.d(LOG_IAB, "$TAG $caller [${handle.envLabel}]: ack ok, hasEntitlement=${result.payload.hasEntitlement}")
-                        Pair(true, result.payload.developerPayload.orEmpty())
-                    }
-                    is RpnPurchaseAckServerResponse.Err -> {
-                        // Business-level error (e.g. invalid token): do not retry.
-                        Logger.e(LOG_IAB, "$TAG $caller [${handle.envLabel}]: server business error: ${result.payload}")
-                        Pair(false, "Server error: ${result.payload.error}")
-                    }
+                } else {
+                    return parseAckResponse(response, httpCode, errorBody, caller, handle)
                 }
             } catch (e: UnknownHostException) {
                 lastFailureMsg = "No internet: ${e.message}"

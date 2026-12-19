@@ -1164,6 +1164,53 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener, K
     /** Format a long counter; returns "-" for non-positive values. */
     private fun fmtNum(v: Long): String = if (v <= 0) "-" else "%,d".format(v)
 
+    private fun android.text.SpannableStringBuilder.bold(text: String): android.text.SpannableStringBuilder {
+        val start = length
+        append(text)
+        setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+            start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return this
+    }
+
+    private fun android.text.SpannableStringBuilder.color(text: String, color: Int): android.text.SpannableStringBuilder {
+        val start = length
+        append(text)
+        setSpan(android.text.style.ForegroundColorSpan(color),
+            start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return this
+    }
+
+    private fun appendThreadInfo(
+        otherSpan: android.text.SpannableStringBuilder,
+        t: KernelProc.ThreadSchedInfo,
+        colorHint: Int
+    ) {
+        otherSpan.bold("  ${t.tid}  [${t.name}]  ${t.state}\n")
+
+        val hasSchedstat = t.timeslices > 0 || t.runningNs > 0
+        val hasSchedFields = t.waitMax > 0 || t.nrWakeups > 0 ||
+                t.nrInvoluntarySwitches > 0 || t.nrVoluntarySwitches > 0
+
+        if (hasSchedstat) {
+            otherSpan.append(
+                "    run=${fmtNs(t.runningNs)}  wait=${fmtNs(t.waitingNs)}  slices=${fmtNum(t.timeslices)}\n"
+            )
+        }
+        if (hasSchedFields) {
+            val sb = StringBuilder("    ")
+            if (t.waitMax > 0)               sb.append("wait_max=${fmtNs(t.waitMax)}  ")
+            if (t.nrWakeups > 0)             sb.append("wakeups=${fmtNum(t.nrWakeups)}  ")
+            if (t.nrMigrations > 0)          sb.append("mig=${fmtNum(t.nrMigrations)}  ")
+            if (t.nrInvoluntarySwitches > 0) sb.append("inv_sw=${fmtNum(t.nrInvoluntarySwitches)}  ")
+            if (t.nrVoluntarySwitches > 0)   sb.append("vol_sw=${fmtNum(t.nrVoluntarySwitches)}")
+            otherSpan.append(sb.toString().trimEnd()).append("\n")
+        }
+        if (t.schedstatRaw.isNotBlank()) {
+            otherSpan.color("    schedstat: ${t.schedstatRaw}\n", colorHint)
+        }
+        otherSpan.append("\n")
+    }
+
     private fun openProcDialog() {
         io {
             // Read everything on IO so the dialog opens quickly.
@@ -1196,22 +1243,6 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener, K
 
         val colorHint = ContextCompat.getColor(ctx, android.R.color.darker_gray)
 
-        fun android.text.SpannableStringBuilder.bold(text: String): android.text.SpannableStringBuilder {
-            val start = length
-            append(text)
-            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            return this
-        }
-
-        fun android.text.SpannableStringBuilder.color(text: String, color: Int): android.text.SpannableStringBuilder {
-            val start = length
-            append(text)
-            setSpan(android.text.style.ForegroundColorSpan(color),
-                start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            return this
-        }
-
         val otherSpan = android.text.SpannableStringBuilder()
 
         fun otherSection(title: String, content: String) {
@@ -1233,30 +1264,7 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener, K
                 otherSpan.color("  /proc/self/task not available or empty\n\n", colorHint)
             } else {
                 allThreadsSched.forEach { t ->
-                    otherSpan.bold("  ${t.tid}  [${t.name}]  ${t.state}\n")
-
-                    val hasSchedstat = t.timeslices > 0 || t.runningNs > 0
-                    val hasSchedFields = t.waitMax > 0 || t.nrWakeups > 0 ||
-                            t.nrInvoluntarySwitches > 0 || t.nrVoluntarySwitches > 0
-
-                    if (hasSchedstat) {
-                        otherSpan.append(
-                            "    run=${fmtNs(t.runningNs)}  wait=${fmtNs(t.waitingNs)}  slices=${fmtNum(t.timeslices)}\n"
-                        )
-                    }
-                    if (hasSchedFields) {
-                        val sb = StringBuilder("    ")
-                        if (t.waitMax > 0)               sb.append("wait_max=${fmtNs(t.waitMax)}  ")
-                        if (t.nrWakeups > 0)             sb.append("wakeups=${fmtNum(t.nrWakeups)}  ")
-                        if (t.nrMigrations > 0)          sb.append("mig=${fmtNum(t.nrMigrations)}  ")
-                        if (t.nrInvoluntarySwitches > 0) sb.append("inv_sw=${fmtNum(t.nrInvoluntarySwitches)}  ")
-                        if (t.nrVoluntarySwitches > 0)   sb.append("vol_sw=${fmtNum(t.nrVoluntarySwitches)}")
-                        otherSpan.append(sb.toString().trimEnd()).append("\n")
-                    }
-                    if (t.schedstatRaw.isNotBlank()) {
-                        otherSpan.color("    schedstat: ${t.schedstatRaw}\n", colorHint)
-                    }
-                    otherSpan.append("\n")
+                    appendThreadInfo(otherSpan, t, colorHint)
                 }
             }
         }

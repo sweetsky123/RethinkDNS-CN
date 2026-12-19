@@ -357,7 +357,8 @@ internal class SubscriptionPurchaseProcessor(
         val months = match.groupValues[2].toIntOrNull() ?: 0
         val weeks  = match.groupValues[3].toIntOrNull() ?: 0
         val days   = match.groupValues[4].toIntOrNull() ?: 0
-        if (years == 0 && months == 0 && weeks == 0 && days == 0) return false
+        val allZero = years == 0 && months == 0 && weeks == 0
+        if (allZero && days == 0) return false
         if (years  > 0) cal.add(Calendar.YEAR,         years)
         if (months > 0) cal.add(Calendar.MONTH,        months)
         if (weeks  > 0) cal.add(Calendar.WEEK_OF_YEAR, weeks)

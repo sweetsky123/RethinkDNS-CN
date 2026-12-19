@@ -3534,9 +3534,11 @@ class ServerSelectionFragment : Fragment(R.layout.fragment_server_selection),
         var visibleCount = 0
         for (cc in topCcs) {
             if (cc in selectedCcs) continue
-            val rep = allServers.firstOrNull { it.cc == cc && !it.id.equals(AUTO_SERVER_ID, true) } ?: continue
-            chipGroup.addView(buildFrequentChip(rep))
-            visibleCount++
+            val rep = allServers.firstOrNull { it.cc == cc && !it.id.equals(AUTO_SERVER_ID, true) }
+            if (rep != null) {
+                chipGroup.addView(buildFrequentChip(rep))
+                visibleCount++
+            }
         }
 
         val show = visibleCount > 0

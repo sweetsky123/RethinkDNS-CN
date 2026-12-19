@@ -1164,7 +1164,9 @@ class HomeScreenFragment : Fragment(R.layout.fragment_home_screen) {
                     )
                     Logger.v(LOG_TAG_UI, "$TAG overall wg proxy status; proxies: ${proxies.size}, active: $active, failing: $failing, idle: $idle")
 
-                    if (active == 0 && idle == 0 && failing == 0 && (proxies.isNotEmpty() || rpnProxies.isNotEmpty())) {
+                    val noProxyHealth = active == 0 && idle == 0 && failing == 0
+                    val hasProxies = proxies.isNotEmpty() || rpnProxies.isNotEmpty()
+                    if (noProxyHealth && hasProxies) {
                         Logger.w(LOG_TAG_UI, "$TAG proxy status empty but proxies exist, health row shows no state")
                     }
 
@@ -3501,6 +3503,12 @@ class HomeScreenFragment : Fragment(R.layout.fragment_home_screen) {
         UIUtils.capDialogWidth(dialog)
     }
 
+    private fun isCustomSocks5ProxyWithPrivateDns(): Boolean {
+        if (!appConfig.isCustomSocks5Enabled()) return false
+        if (!(appConfig.isCustomHttpProxyEnabled() || appConfig.isWireGuardEnabled())) return false
+        return isPrivateDnsActive(requireContext())
+    }
+
     // Sets the UI DNS status on/off.
     private fun syncDnsStatus() {
         if (canRethinkBlockItself) {
@@ -3541,11 +3549,7 @@ class HomeScreenFragment : Fragment(R.layout.fragment_home_screen) {
                 statusId = R.string.status_protected_with_tor_private_dns
             } else if (appConfig.isOrbotProxyEnabled()) {
                 statusId = R.string.status_protected_with_tor
-            } else if (
-                appConfig.isCustomSocks5Enabled() &&
-                (appConfig.isCustomHttpProxyEnabled() || appConfig.isWireGuardEnabled()) &&
-                isPrivateDnsActive(requireContext())
-            ) { // SOCKS5 + (Http or WireGuard) + PrivateDns
+            } else if (isCustomSocks5ProxyWithPrivateDns()) { // SOCKS5 + (Http or WireGuard) + PrivateDns
                 statusId = R.string.status_protected_with_proxy_private_dns
             } else if (
                 appConfig.isCustomSocks5Enabled() &&

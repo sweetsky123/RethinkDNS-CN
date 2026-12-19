@@ -35,22 +35,24 @@ class BraveAutoStartReceiver : BroadcastReceiver(), KoinComponent {
     val persistentState by inject<PersistentState>()
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (
-            Intent.ACTION_REBOOT != intent.action &&
-                Intent.ACTION_BOOT_COMPLETED != intent.action &&
-                Intent.ACTION_USER_UNLOCKED != intent.action &&
-                Intent.ACTION_MY_PACKAGE_REPLACED != intent.action
-        ) {
+        val isHandledAction =
+            intent.action == Intent.ACTION_REBOOT ||
+                intent.action == Intent.ACTION_BOOT_COMPLETED ||
+                intent.action == Intent.ACTION_USER_UNLOCKED ||
+                intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+        if (!isHandledAction) {
             Logger.w(LOG_TAG_VPN, "unhandled broadcast ${intent.action}")
             return
         }
 
         // MY_PACKAGE_REPLACED is intentionally exempt: after an app update we want to
         // restore a previously-running VPN regardless of the boot-up toggle.
+        val isBootUpAction =
+            intent.action == Intent.ACTION_BOOT_COMPLETED ||
+                intent.action == Intent.ACTION_REBOOT ||
+                intent.action == Intent.ACTION_USER_UNLOCKED
         if (!persistentState.prefAutoStartBootUp &&
-            (intent.action == Intent.ACTION_BOOT_COMPLETED ||
-                    intent.action == Intent.ACTION_REBOOT ||
-                    intent.action == Intent.ACTION_USER_UNLOCKED)
+            isBootUpAction
         ) {
             Logger.w(LOG_TAG_VPN, "auto-start not enabled: ${persistentState.prefAutoStartBootUp}, skipping")
             return

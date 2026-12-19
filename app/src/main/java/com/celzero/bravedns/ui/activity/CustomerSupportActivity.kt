@@ -641,9 +641,9 @@ class CustomerSupportActivity : BaseActivity(R.layout.activity_customer_support)
         rpnLogs: File?,
         traceLogs: File?
     ): File? {
-        if (diagFile == null && wirelogBytes == null && procInfoAttachment == null &&
-            bugZip == null && consoleLogs == null && rpnLogs == null && traceLogs == null
-        ) {
+        val noFixedAttachments = diagFile == null && wirelogBytes == null && procInfoAttachment == null
+        val noOptionalAttachments = bugZip == null && consoleLogs == null && rpnLogs == null
+        if (noFixedAttachments && noOptionalAttachments && traceLogs == null) {
             return null
         }
         return try {
@@ -703,6 +703,33 @@ class CustomerSupportActivity : BaseActivity(R.layout.activity_customer_support)
         }.toByteArray()
     }
 
+    private fun rebuildTrimmedBugZip(zf: java.util.zip.ZipFile, trimmed: File) {
+        val newestFirst = zf.entries().toList()
+            .filter { !it.isDirectory }
+            .sortedByDescending { it.time }
+        java.util.zip.ZipOutputStream(trimmed.outputStream().buffered()).use { zos ->
+            var kept = 0L
+            for (e in newestFirst) {
+                val entrySize = (if (e.size > 0) e.size else zf.getInputStream(e).use { it.available().toLong() })
+                if (kept > 0 && kept + entrySize > BUG_ZIP_TRIM_BUDGET_BYTES) break
+                copyTrimmedEntry(zf, zos, e)
+                kept += entrySize
+            }
+        }
+    }
+
+    private fun copyTrimmedEntry(
+        zf: java.util.zip.ZipFile,
+        zos: java.util.zip.ZipOutputStream,
+        e: java.util.zip.ZipEntry
+    ) {
+        zf.getInputStream(e).use { ins ->
+            zos.putNextEntry(java.util.zip.ZipEntry(e.name))
+            ins.copyTo(zos)
+            zos.closeEntry()
+        }
+    }
+
     /**
      * If [bugZip] exceeds [BUG_ZIP_TRIM_THRESHOLD_BYTES], returns a trimmed copy
      * (cacheDir/bugreport_trimmed.zip) keeping only the newest entries that fit
@@ -715,24 +742,7 @@ class CustomerSupportActivity : BaseActivity(R.layout.activity_customer_support)
         val trimmed = File(cacheDir, "bugreport_trimmed.zip")
         try {
             java.util.zip.ZipFile(bugZip).use { zf ->
-                // newest first; ZipEntry.time reflects when the entry was written
-                val newestFirst = zf.entries().toList()
-                    .filter { !it.isDirectory }
-                    .sortedByDescending { it.time }
-
-                java.util.zip.ZipOutputStream(trimmed.outputStream().buffered()).use { zos ->
-                    var kept = 0L
-                    for (e in newestFirst) {
-                        val entrySize = (if (e.size > 0) e.size else zf.getInputStream(e).use { it.available().toLong() })
-                        if (kept > 0 && kept + entrySize > BUG_ZIP_TRIM_BUDGET_BYTES) break
-                        zf.getInputStream(e).use { ins ->
-                            zos.putNextEntry(java.util.zip.ZipEntry(e.name))
-                            ins.copyTo(zos)
-                            zos.closeEntry()
-                        }
-                        kept += entrySize
-                    }
-                }
+                rebuildTrimmedBugZip(zf, trimmed)
             }
             Logger.i(LOG_TAG_UI, "$TAG trimmed bugzip: ${bugZip.length()} -> ${trimmed.length()} bytes")
             return trimmed

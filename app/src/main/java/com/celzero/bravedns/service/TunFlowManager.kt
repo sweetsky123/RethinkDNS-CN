@@ -1347,10 +1347,12 @@ object TunFlowManager : KoinComponent {
             return false
         }
         // check if the app is selected to forward dns proxy, orbot, socks5, http proxy
-        if (
+        val isNoProxyEnabled =
             !appConfig.isCustomSocks5Enabled() &&
-            !appConfig.isCustomHttpProxyEnabled() &&
-            !appConfig.isDnsProxyActive() &&
+                !appConfig.isCustomHttpProxyEnabled() &&
+                !appConfig.isDnsProxyActive()
+        if (
+            isNoProxyEnabled &&
             !appConfig.isOrbotProxyEnabled()
         ) {
             return false

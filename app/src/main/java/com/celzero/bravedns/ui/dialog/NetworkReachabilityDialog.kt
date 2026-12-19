@@ -332,7 +332,13 @@ class NetworkReachabilityDialog(activity: Activity,
             binding.urlV6Address1.background = if (validUrl61) defaultDrawable else errorDrawable
             binding.urlV6Address2.background = if (validUrl62) defaultDrawable else errorDrawable
 
-            if (!valid41 || !valid42 || !validUrl41 || !validUrl42 || !valid61 || !valid62 || !validUrl61  || !validUrl62) {
+            val validIpv4 = valid41 && valid42
+            val validIpv6 = valid61 && valid62
+            val validUrl4 = validUrl41 && validUrl42
+            val validUrl6 = validUrl61 && validUrl62
+            val allIpsValid = validIpv4 && validIpv6
+            val allUrlsValid = validUrl4 && validUrl6
+            if (!allIpsValid || !allUrlsValid) {
                 binding.errorMessage.text = context.getString(R.string.cd_dns_proxy_error_text_1)
                 binding.errorMessage.visibility = View.VISIBLE
                 return

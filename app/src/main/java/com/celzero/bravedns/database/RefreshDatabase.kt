@@ -144,10 +144,11 @@ internal constructor(
             }
             val current = SystemClock.elapsedRealtime()
             // do not auto-refresh and the last refresh was within AUTO_REFRESH_INTERVAL
+            val isAutoRefresh = action == ACTION_REFRESH_AUTO || action == ACTION_REFRESH_INTERACTIVE
             if (
                 latestRefreshTime > 0 &&
                     current - latestRefreshTime < FULL_REFRESH_INTERVAL &&
-                    (action == ACTION_REFRESH_AUTO || action == ACTION_REFRESH_INTERACTIVE)
+                    isAutoRefresh
             ) {
                 Logger.i(LOG_TAG_APP_DB, "no-op auto refresh")
                 return

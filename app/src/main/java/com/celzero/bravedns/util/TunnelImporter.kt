@@ -94,27 +94,33 @@ object TunnelImporter : KoinComponent {
                             entry = zip.nextEntry ?: break
                             name = entry.name
                             idx = name.lastIndexOf('/')
+                            var validEntry = true
                             if (idx >= 0) {
                                 if (idx >= name.length - 1) {
-                                    continue
+                                    validEntry = false
+                                } else {
+                                    name = name.substring(name.lastIndexOf('/') + 1)
                                 }
-                                name = name.substring(name.lastIndexOf('/') + 1)
                             }
-                            if (name.lowercase().endsWith(".conf")) {
-                                name = name.dropLast(".conf".length)
-                            } else {
-                                continue
+                            if (validEntry) {
+                                if (name.lowercase().endsWith(".conf")) {
+                                    name = name.dropLast(".conf".length)
+                                } else {
+                                    validEntry = false
+                                }
                             }
-                            try {
-                                    Config.parse(reader)
-                                } catch (e: Throwable) {
-                                    throwables.add(e)
-                                    null
-                                }
-                                ?.let {
-                                    config = it
-                                    WireguardManager.addConfig(config, name)
-                                }
+                            if (validEntry) {
+                                try {
+                                        Config.parse(reader)
+                                    } catch (e: Throwable) {
+                                        throwables.add(e)
+                                        null
+                                    }
+                                    ?.let {
+                                        config = it
+                                        WireguardManager.addConfig(config, name)
+                                    }
+                            }
                         }
                     }
                 } else {

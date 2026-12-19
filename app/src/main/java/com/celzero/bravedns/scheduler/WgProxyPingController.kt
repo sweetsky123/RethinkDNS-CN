@@ -104,45 +104,48 @@ class WgProxyPingController(private val scope: CoroutineScope) {
 
     private fun tick(now: Long) {
         for ((proxyId, config) in activeProxies) {
+            tickProxy(proxyId, config, now)
+        }
+    }
 
-            // skip if a previous ping coroutine is still running (prevents overlap).
-            if (config.running) {
-                Logger.vv(LOG_TAG_PROXY, "$TAG tick skipped for $proxyId: ping already in-flight")
-                continue
-            }
+    private fun tickProxy(proxyId: String, config: PingConfig, now: Long) {
+        // skip if a previous ping coroutine is still running (prevents overlap).
+        if (config.running) {
+            Logger.vv(LOG_TAG_PROXY, "$TAG tick skipped for $proxyId: ping already in-flight")
+            return
+        }
 
-            val elapsed = now - config.startTime
-            val remaining = durationMs - elapsed
+        val elapsed = now - config.startTime
+        val remaining = durationMs - elapsed
 
-            // enforce a minimum delay of intervalMs before the very first ping.
-            if (elapsed < intervalMs) {
-                Logger.vv(LOG_TAG_PROXY, "$TAG tick: $proxyId waiting for first ping; " +
-                        "starts in ~${(intervalMs - elapsed) / 1000}s")
-                continue
-            }
+        // enforce a minimum delay of intervalMs before the very first ping.
+        if (elapsed < intervalMs) {
+            Logger.vv(LOG_TAG_PROXY, "$TAG tick: $proxyId waiting for first ping; " +
+                    "starts in ~${(intervalMs - elapsed) / 1000}s")
+            return
+        }
 
-            if (elapsed >= durationMs) {
-                Logger.vv(LOG_TAG_PROXY, "$TAG ping window expired for $proxyId, removing")
-                activeProxies.remove(proxyId)
-                continue
-            }
+        if (elapsed >= durationMs) {
+            Logger.vv(LOG_TAG_PROXY, "$TAG ping window expired for $proxyId, removing")
+            activeProxies.remove(proxyId)
+            return
+        }
 
-            Logger.vv(LOG_TAG_PROXY, "$TAG tick for $proxyId: " +
-                    "elapsed=${elapsed / 1000}s, remaining=${remaining / 1000}s " +
-                    "(window=${durationMs / 1000}s, interval=${intervalMs / 1000}s)")
+        Logger.vv(LOG_TAG_PROXY, "$TAG tick for $proxyId: " +
+                "elapsed=${elapsed / 1000}s, remaining=${remaining / 1000}s " +
+                "(window=${durationMs / 1000}s, interval=${intervalMs / 1000}s)")
 
-            // set running to true before launching so that even if the coroutine is scheduled
-            // immediately, the next tick iteration already sees it as running
-            config.running = true
+        // set running to true before launching so that even if the coroutine is scheduled
+        // immediately, the next tick iteration already sees it as running
+        config.running = true
 
-            scope.launch(Dispatchers.IO + CoroutineName("ping-$proxyId")) {
-                try {
-                    pingProxy(proxyId)
-                } catch (e: Exception) {
-                    Logger.w(LOG_TAG_PROXY, "$TAG ping failed: $proxyId err=${e.message}")
-                } finally {
-                    activeProxies[proxyId]?.running = false
-                }
+        scope.launch(Dispatchers.IO + CoroutineName("ping-$proxyId")) {
+            try {
+                pingProxy(proxyId)
+            } catch (e: Exception) {
+                Logger.w(LOG_TAG_PROXY, "$TAG ping failed: $proxyId err=${e.message}")
+            } finally {
+                activeProxies[proxyId]?.running = false
             }
         }
     }
