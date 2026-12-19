@@ -47,6 +47,7 @@
 
     <application
         android:name=".RethinkDnsApplication"
+        android:allowBackup="false"
         android:theme="@style/AppThemeInitial">
         <meta-data
             android:name="android.webkit.WebView.MetricsOptOut"
