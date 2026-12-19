@@ -4770,7 +4770,7 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Network
         }
     }
 
-    private suspend fun isProxyActiveForPing(proxyId: String, winId: String): Boolean {
+    private suspend fun isProxyActiveForPing(proxyId: String, winId: String?): Boolean {
         return when {
             proxyId == winId -> {
                 val config = RpnProxyManager.getAutoServer()

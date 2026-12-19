@@ -126,7 +126,7 @@ object ProcessInfoCollector {
         }
     }
 
-    private fun threadBlock(t: ThreadSchedInfo): String {
+    private fun threadBlock(t: KernelProc.ThreadSchedInfo): String {
         val sb = StringBuilder("${t.tid}  [${t.name}]  ${t.state}\n")
         if (t.timeslices > 0 || t.runningNs > 0) {
             sb.append("  run=${fmtNs(t.runningNs)}  wait=${fmtNs(t.waitingNs)}" +
@@ -140,7 +140,7 @@ object ProcessInfoCollector {
         return sb.toString()
     }
 
-    private fun schedFieldsBlock(t: ThreadSchedInfo): String {
+    private fun schedFieldsBlock(t: KernelProc.ThreadSchedInfo): String {
         val hasSchedFields = t.waitMax > 0 || t.nrWakeups > 0 ||
                 t.nrInvoluntarySwitches > 0 || t.nrVoluntarySwitches > 0
         if (!hasSchedFields) return ""
