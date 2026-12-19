@@ -109,50 +109,10 @@ fun DotAddScreen(navController: NavController? = null) {
                         val secure = !skipTlsValidation
                         scope.launch(Dispatchers.IO) {
                             try {
-                                // duplicates are not stored; activation is gated on a valid hostname
-                                val hostOk = DomainRulesManager.extractHost(trimmedUrl)
-                                    ?.let { DomainRulesManager.isValidDomain(it) } == true
-                                val finalName = epName.ifBlank {
-                                    "DoT ${appConfig.getDoTCount() + 1}"
-                                }
-                                val endpoint = DoTEndpoint(
-                                    id = 0,
-                                    name = finalName,
-                                    url = trimmedUrl,
-                                    desc = "",
-                                    isSelected = hostOk,
-                                    isCustom = true,
-                                    isSecure = secure,
-                                    modifiedDataTime = 0,
-                                    latency = 0,
-                                )
-                                // identity check; IGNORE-on-insert never
-                                // conflicts (no unique index beyond the pk)
-                                val exists = dotDao.getAll().any {
-                                    it.name == finalName && it.url == trimmedUrl &&
-                                        it.isSecure == secure
-                                }
-                                val inserted = if (exists) {
-                                    null
-                                } else {
-                                    appConfig.insertDoTEndpoint(endpoint).let { id ->
-                                        if (id > 0) dotDao.getById(id.toInt()) else null
-                                    }
-                                }
-                                when {
-                                    !hostOk -> withContext(Dispatchers.Main) {
-                                        saveError = "Invalid DoT host, expected a hostname."
-                                    }
-                                    inserted == null -> withContext(Dispatchers.Main) {
-                                        saveError = "Endpoint already exists"
-                                    }
-                                    else -> {
-                                        inserted.isSelected = true
-                                        appConfig.handleDoTChanges(inserted)
-                                        withContext(Dispatchers.Main) {
-                                            navController?.popBackStack()
-                                        }
-                                    }
+                                val saveErr: String? = saveDotEndpoint(appConfig, dotDao, epName, trimmedUrl, secure)
+                                withContext(Dispatchers.Main) { saveError = saveErr }
+                                if (saveErr == null) {
+                                    withContext(Dispatchers.Main) { navController?.popBackStack() }
                                 }
                             } catch (e: Exception) {
                                 saveError = e.message ?: "Save failed"
@@ -169,4 +129,45 @@ fun DotAddScreen(navController: NavController? = null) {
             }
         }
     }
+}
+
+private suspend fun saveDotEndpoint(
+    appConfig: AppConfig,
+    dotDao: DoTEndpointDAO,
+    epName: String,
+    trimmedUrl: String,
+    secure: Boolean
+): String? {
+    // duplicates are not stored; activation is gated on a valid hostname
+    val hostOk = DomainRulesManager.extractHost(trimmedUrl)
+        ?.let { DomainRulesManager.isValidDomain(it) } == true
+    if (!hostOk) return "Invalid DoT host, expected a hostname."
+    val finalName = epName.ifBlank {
+        "DoT ${appConfig.getDoTCount() + 1}"
+    }
+    val endpoint = DoTEndpoint(
+        id = 0,
+        name = finalName,
+        url = trimmedUrl,
+        desc = "",
+        isSelected = hostOk,
+        isCustom = true,
+        isSecure = secure,
+        modifiedDataTime = 0,
+        latency = 0,
+    )
+    // identity check; IGNORE-on-insert never
+    // conflicts (no unique index beyond the pk)
+    val exists = dotDao.getAll().any {
+        it.name == finalName && it.url == trimmedUrl &&
+            it.isSecure == secure
+    }
+    if (exists) return "Endpoint already exists"
+    val inserted = appConfig.insertDoTEndpoint(endpoint).let { id ->
+        if (id > 0) dotDao.getById(id.toInt()) else null
+    }
+    if (inserted == null) return "Endpoint already exists"
+    inserted.isSelected = true
+    appConfig.handleDoTChanges(inserted)
+    return null
 }
