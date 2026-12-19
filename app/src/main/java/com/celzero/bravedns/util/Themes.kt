@@ -43,9 +43,7 @@ enum class Themes(val id: Int) {
             return id == DARK_FROST.id
         }
 
-        fun isThemeAvailable(_id: Int): Boolean {
-            return true
-        }
+        const val IS_THEME_AVAILABLE = true
 
         fun getTheme(id: Int): Int {
             return when (id) {

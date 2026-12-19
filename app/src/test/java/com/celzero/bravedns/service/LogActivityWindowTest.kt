@@ -31,7 +31,7 @@ class LogActivityWindowTest {
 
     @Test
     fun `default preset covers the last ten minutes`() {
-        val w = LogActivityWindow.fromPreset(LogActivityWindow.defaultPresetIndex(), nowMs)
+        val w = LogActivityWindow.fromPreset(LogActivityWindow.DEFAULT_PRESET_INDEX, nowMs)
         assertEquals(tenMin, w.endMs - w.startMs)
         assertEquals(snappedNow, w.endMs)
     }

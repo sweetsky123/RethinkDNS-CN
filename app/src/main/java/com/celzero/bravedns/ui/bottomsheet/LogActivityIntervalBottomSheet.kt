@@ -70,7 +70,7 @@ class LogActivityIntervalBottomSheet : BaseBottomSheetDialogFragment() {
     private var callerWindow: LogActivityWindow? = null
     private var currentWindow: LogActivityWindow =
         LogActivityWindow.fromPreset(0, System.currentTimeMillis())
-    private var selectedPresetIndex = LogActivityWindow.defaultPresetIndex()
+    private var selectedPresetIndex = LogActivityWindow.DEFAULT_PRESET_INDEX
     private var blockedOnly = false
 
     // bumped on every preset change; results of a superseded query must never
@@ -149,10 +149,10 @@ class LogActivityIntervalBottomSheet : BaseBottomSheetDialogFragment() {
                 currentWindow = it
             }
             // a wall cell spans one 10-minute interval == the default chip
-            selectedPresetIndex = LogActivityWindow.defaultPresetIndex()
+            selectedPresetIndex = LogActivityWindow.DEFAULT_PRESET_INDEX
         } else {
             currentWindow = LogActivityWindow.fromPreset(0, System.currentTimeMillis())
-            selectedPresetIndex = LogActivityWindow.defaultPresetIndex()
+            selectedPresetIndex = LogActivityWindow.DEFAULT_PRESET_INDEX
         }
 
         setupRangeChips()
@@ -210,7 +210,7 @@ class LogActivityIntervalBottomSheet : BaseBottomSheetDialogFragment() {
         // the default chip maps back to the interval the sheet was opened
         // with (a tapped heatmap cell); only fall back to the latest window
         // when there is no caller-selected interval
-        currentWindow = callerWindow?.takeIf { presetIndex == LogActivityWindow.defaultPresetIndex() }
+        currentWindow = callerWindow?.takeIf { presetIndex == LogActivityWindow.DEFAULT_PRESET_INDEX }
             ?: LogActivityWindow.fromPreset(presetIndex, System.currentTimeMillis())
         load(currentWindow)
     }
