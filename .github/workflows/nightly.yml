@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: '53 21 27 * *' # on 27 every month
 
+permissions:
+  contents: read
+
 jobs:
   evaluateChanges:
     name: 🔋 Evaluate changes
@@ -30,12 +33,12 @@ jobs:
       ALPHA_BUILD_OUT: "./app/build/outputs/apk/**/*.apk"
     steps:
       - name: 🥏 Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 1
 
       - name: ☕️ JDKv27
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '27'
           distribution: 'temurin'
@@ -99,7 +102,7 @@ jobs:
 
       # github.com/actions/upload-artifact
       - name: 📜 Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: a3
         with:
           name: rdns-alpha-${{ github.sha }}

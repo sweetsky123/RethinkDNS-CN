@@ -5,7 +5,8 @@
     <!--<uses-permission android:name="com.android.vending.BILLING" />-->
     <application
         tools:replace="android:name"
-        android:name=".RethinkDnsApplicationPlay">
+        android:name=".RethinkDnsApplicationPlay"
+        android:allowBackup="false">
         <!-- Enable Firebase Crashlytics collection for play build -->
         <meta-data
             android:name="firebase_crashlytics_collection_enabled"

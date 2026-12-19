@@ -9,12 +9,14 @@ on:
   # workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     name: IzzyOnDroid
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # for softprops/action-gh-release
 
     env:
       IZZY_BUILD_VARIANT: "assembleFdroidFullRelease"
@@ -23,13 +25,13 @@ jobs:
     steps:
       # source code.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 1
 
       # Java 27 required to build the app
       - name: Set up JDK 27
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '27'
           distribution: 'temurin'
@@ -116,7 +118,7 @@ jobs:
 
       # Upload the APKs as a GitHub Actions artifact.
       - name: Upload
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rethink-${{ github.ref_name }}-izzy
           path: izzy-release/*.apk
@@ -126,7 +128,7 @@ jobs:
 
       # Create a draft GitHub release and attach the APKs.
       - name: Create draft release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }} - IzzyOnDroid
