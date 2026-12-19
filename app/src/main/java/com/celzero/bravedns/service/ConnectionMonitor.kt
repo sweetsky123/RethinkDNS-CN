@@ -784,6 +784,7 @@ class ConnectionMonitor(private val context: Context, private val networkListene
                 diagsMgr = DiagnosticsManager(context, scope, this)
                 diagsMgr?.register()
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_CONNECTION, "err getting connectivity diagnostics manager: ${e.message}", e)
                 Logger.w(LOG_TAG_CONNECTION, "DiagnosticsManager; err while getting connectivity diagnostics manager")
             }
         }
@@ -797,6 +798,7 @@ class ConnectionMonitor(private val context: Context, private val networkListene
                 diagsMgr?.unregister()
                 diagsMgr = null
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_CONNECTION, "err unregistering diag network callback: ${e.message}", e)
                 Logger.w(LOG_TAG_CONNECTION, "DiagnosticsManager; err while unregistering diag network callback")
             }
         }

@@ -204,6 +204,7 @@ abstract class LogDatabase : RoomDatabase() {
                 // in the table if it exists, otherwise it will return -1
                 cursor.getInt(0) > 0
             } catch (e: SQLiteException) {
+                Logger.w(LOG_TAG_APP_DB, "err checking if table $table exists: ${e.message}", e)
                 // return false if the table does not exist
                 false
             } finally {

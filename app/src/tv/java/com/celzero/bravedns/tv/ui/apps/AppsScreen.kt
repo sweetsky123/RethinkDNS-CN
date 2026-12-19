@@ -61,6 +61,8 @@ import com.celzero.bravedns.tv.ui.theme.TvColors
 import com.celzero.bravedns.tv.ui.theme.TvShapes
 import com.celzero.bravedns.tv.ui.theme.TvSpacing
 import com.celzero.bravedns.tv.ui.theme.TvSurfaceStyles
+import com.celzero.bravedns.util.Logger
+import com.celzero.bravedns.util.Logger.LOG_TAG_UI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -325,5 +327,6 @@ private fun Drawable.toSafeBitmap(sizeDp: Int): Bitmap? = try {
         }
     }
 } catch (t: Throwable) {
+    Logger.w(LOG_TAG_UI, "err converting drawable to bitmap: ${t.message}", Logger.throwableToException(t))
     null
 }

@@ -16,6 +16,7 @@
 package com.celzero.bravedns.database
 
 import androidx.room.TypeConverter
+import com.celzero.bravedns.util.Logger
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.lang.reflect.Type
@@ -61,6 +62,7 @@ class Converters {
         return try {
             EventType.valueOf(value)
         } catch (e: IllegalArgumentException) {
+            Logger.w(Logger.LOG_TAG_APP_DB, "err converting event type: ${e.message}", e)
             EventType.SYSTEM_EVENT // Default fallback
         }
     }
@@ -75,6 +77,7 @@ class Converters {
         return try {
             Severity.valueOf(value)
         } catch (e: IllegalArgumentException) {
+            Logger.w(Logger.LOG_TAG_APP_DB, "err converting severity: ${e.message}", e)
             Severity.LOW // Default fallback
         }
     }
@@ -89,6 +92,7 @@ class Converters {
         return try {
             EventSource.valueOf(value)
         } catch (e: IllegalArgumentException) {
+            Logger.w(Logger.LOG_TAG_APP_DB, "err converting event source: ${e.message}", e)
             EventSource.SYSTEM // Default fallback
         }
     }

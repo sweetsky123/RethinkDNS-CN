@@ -866,6 +866,7 @@ class HomeScreenActivity : BaseActivity(R.layout.activity_home_screen) {
         try {
             appUpdateManager.unregisterListener(installStateUpdatedListener)
         } catch (e: IllegalArgumentException) {
+            Logger.w(LOG_TAG_DOWNLOAD, "Unregister receiver exception: ${e.message}", e)
             Logger.w(LOG_TAG_DOWNLOAD, "Unregister receiver exception")
         }
         // mark that app is going to background

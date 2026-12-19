@@ -34,6 +34,8 @@ import com.celzero.bravedns.service.PersistentState
 import com.celzero.bravedns.ui.adapter.AppActivityAdapter
 import com.celzero.bravedns.ui.adapter.AppActivityEntry
 import com.celzero.bravedns.ui.adapter.AppActivitySummary
+import com.celzero.bravedns.util.Logger
+import com.celzero.bravedns.util.Logger.LOG_TAG_UI
 import com.celzero.bravedns.util.Themes
 import com.celzero.bravedns.util.Themes.Companion.getBottomSheetCurrentTheme
 import com.celzero.bravedns.util.Utilities.convertLongToTime
@@ -275,6 +277,7 @@ class LogActivityIntervalBottomSheet : BaseBottomSheetDialogFragment() {
                         )
                 )
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_UI, "err loading domain activity rows: ${e.message}", e)
                 emptyList()
             }
         }

@@ -1002,6 +1002,7 @@ private fun isOnline(context: Context): Boolean {
         val caps = network?.let { cm.getNetworkCapabilities(it) }
         caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     } catch (e: Exception) {
+        Logger.w(LOG_IAB, "$TAG: err checking online status: ${e.message}", e)
         true
     }
 }

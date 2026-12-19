@@ -34,6 +34,8 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import androidx.core.animation.doOnEnd
 import com.celzero.bravedns.R
+import com.celzero.bravedns.util.Logger
+import com.celzero.bravedns.util.Logger.LOG_TAG_UI
 
 /**
  * Full-screen overlay that:
@@ -313,7 +315,10 @@ class SpotlightOverlayView @JvmOverloads constructor(
             if (tv.type >= TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) {
                 tv.data
             } else {
-                try { context.resources.getColor(tv.resourceId, context.theme) } catch (e: Exception) { fallback }
+                try { context.resources.getColor(tv.resourceId, context.theme) } catch (e: Exception) {
+                    Logger.w(LOG_TAG_UI, "err resolving attribute color: ${e.message}", e)
+                    fallback
+                }
             }
         } else {
             fallback

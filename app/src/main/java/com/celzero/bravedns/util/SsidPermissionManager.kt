@@ -161,6 +161,7 @@ object SsidPermissionManager {
             intent.data = android.net.Uri.fromParts("package", context.packageName, null)
             context.startActivity(intent)
         } catch (e: Exception) {
+            Logger.w(LOG_TAG_UI, "err opening app settings: ${e.message}", e)
             // Fallback to general app settings if specific intent fails
             try {
                 val fallbackIntent = Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
