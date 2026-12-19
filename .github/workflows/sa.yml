@@ -42,7 +42,8 @@ jobs:
         env:
           RUNID: ${{ github.run_id }}
           DETEKT_VER: "2.0.0-alpha.6"
-          JVM_TARGET: "27"
+          # detekt-cli 2.0.0-alpha.6 accepts --jvm-target up to 26; keep it equal to the project's compile target (17)
+          JVM_TARGET: "17"
           # one of: [Error, Warning, Info, Never]
           SEV: "Warning"
 
