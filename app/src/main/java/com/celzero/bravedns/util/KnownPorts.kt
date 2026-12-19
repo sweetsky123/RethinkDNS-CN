@@ -16,7 +16,7 @@
 @file:Suppress("MagicNumber")
 package com.celzero.bravedns.util
 
-class KnownPorts {
+class KnownPorts private constructor() {
 
     companion object {
         const val DNS_PORT: Int = 53

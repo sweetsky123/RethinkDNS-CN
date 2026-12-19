@@ -31,7 +31,7 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
-class BackupHelper {
+class BackupHelper private constructor() {
 
     companion object {
         // MIME type is used for unknown binary files (if stored locally)
