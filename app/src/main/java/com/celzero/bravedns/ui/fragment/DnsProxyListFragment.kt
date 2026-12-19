@@ -199,63 +199,26 @@ class DnsProxyListFragment : Fragment(R.layout.fragment_dns_proxy_list) {
         }
 
         applyURLBtn.setOnClickListener {
-            var port = 0
-            var isPortValid: Boolean
             val name = proxyNameEditText.text.toString()
             val mode = getString(R.string.cd_dns_proxy_mode_external)
-            val ipInput = ipAddressEditText.text.toString()
-
             val appName = appNameSpinner.selectedItem.toString()
 
-            // Split comma-separated IP addresses and trim whitespace
-            val ipAddresses = ipInput.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-
-            if (ipAddresses.isEmpty()) {
+            // Split comma-separated IP addresses and validate each one
+            val (validIps, invalidIps) = parseProxyIps(ipAddressEditText.text.toString())
+            if (validIps.isEmpty() && invalidIps.isEmpty()) {
                 errorTxt.text = getString(R.string.cd_dns_proxy_error_text_1)
                 return@setOnClickListener
             }
-
-            // Validate all IP addresses (both IPv4 and IPv6)
-            val invalidIps = mutableListOf<String>()
-            val validIps = mutableListOf<String>()
-
-            for (ip in ipAddresses) {
-                if (IPAddressString(ip).isIPAddress) {
-                    validIps.add(ip)
-                } else {
-                    invalidIps.add(ip)
-                }
-            }
-
             if (invalidIps.isNotEmpty()) {
                 errorTxt.text = getString(R.string.cd_dns_proxy_error_text_1) + ": ${invalidIps.joinToString(", ")}"
                 return@setOnClickListener
             }
 
-            try {
-                port = portEditText.text.toString().toInt() // can cause NumberFormatException
-
-                // Validate port for each valid IP (check if LAN IP)
-                isPortValid = true
-                for (ip in validIps) {
-                    if (Utilities.isLanIpv4(ip)) {
-                        if (!Utilities.isValidLocalPort(port)) {
-                            isPortValid = false
-                            break
-                        }
-                    }
-                }
-
-                if (!isPortValid) {
-                    errorTxt.text = getString(R.string.cd_dns_proxy_error_text_2)
-                }
-            } catch (e: NumberFormatException) {
-                Logger.w(Logger.LOG_TAG_UI, "Error: ${e.message}", e)
-                errorTxt.text = getString(R.string.cd_dns_proxy_error_text_3)
-                isPortValid = false
-            }
-
-            if (isPortValid && validIps.isNotEmpty()) {
+            // Validate the port (and the LAN-port constraint for LAN IPs)
+            val port = validateProxyPort(portEditText.text.toString(), validIps, errorTxt)
+            if (port == null || validIps.isEmpty()) {
+                Logger.i(Logger.LOG_TAG_UI, "cannot insert invalid dns-proxy IPs: $name, $appName")
+            } else {
                 // Store all valid IPs as comma-separated string in one endpoint
                 val ipString = validIps.joinToString(",")
                 Logger.d(Logger.LOG_TAG_UI, "new values inserted into DNSProxy: $name with ${validIps.size} IPs")
@@ -264,13 +227,44 @@ class DnsProxyListFragment : Fragment(R.layout.fragment_dns_proxy_list) {
                 }
                 persistentState.excludeAppsInProxy = !excludeAppCheckBox.isChecked
                 dialog.dismiss()
-            } else {
-                Logger.i(Logger.LOG_TAG_UI, "cannot insert invalid dns-proxy IPs: $name, $appName")
             }
         }
 
         cancelURLBtn.setOnClickListener { dialog.dismiss() }
         dialog.show()
+    }
+
+    /** Splits the comma-separated IP input into (valid, invalid) address lists. */
+    private fun parseProxyIps(ipInput: String): Pair<List<String>, List<String>> {
+        val ipAddresses = ipInput.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val validIps = mutableListOf<String>()
+        val invalidIps = mutableListOf<String>()
+        for (ip in ipAddresses) {
+            if (IPAddressString(ip).isIPAddress) {
+                validIps.add(ip)
+            } else {
+                invalidIps.add(ip)
+            }
+        }
+        return Pair(validIps, invalidIps)
+    }
+
+    /** Returns the parsed port, or null (with [errorTxt] set) when it is invalid. */
+    private fun validateProxyPort(portText: String, validIps: List<String>, errorTxt: TextView): Int? {
+        val port = try {
+            portText.toInt() // can cause NumberFormatException
+        } catch (e: NumberFormatException) {
+            Logger.w(Logger.LOG_TAG_UI, "Error: ${e.message}", e)
+            errorTxt.text = getString(R.string.cd_dns_proxy_error_text_3)
+            return null
+        }
+        for (ip in validIps) {
+            if (Utilities.isLanIpv4(ip) && !Utilities.isValidLocalPort(port)) {
+                errorTxt.text = getString(R.string.cd_dns_proxy_error_text_2)
+                return null
+            }
+        }
+        return port
     }
 
     private suspend fun insertDNSProxyEndpointDB(
