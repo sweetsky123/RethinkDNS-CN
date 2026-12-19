@@ -2191,31 +2191,8 @@ object RpnProxyManager : KoinComponent {
             val updatedPurchase = InAppBillingHandler.queryEntitlementFromServer(accountId, deviceId, purchase)
             val serverPayloadValid = isPayloadUsable(updatedPurchase.payload)
             if (serverPayloadValid) {
-                Logger.i(LOG_TAG_PROXY, "$TAG; processRpnPurchase: server entitlement received for ${updatedPurchase.productId}")
                 effectivePurchase = updatedPurchase
-
-                // Persist the server-returned expiry
-                val serverExpiry = updatedPurchase.expiryTime
-                if (serverExpiry > 0L && serverExpiry != Long.MAX_VALUE && serverExpiry != accExpiry) {
-                    Logger.i(LOG_TAG_PROXY, "$TAG; processRpnPurchase: persisting server expiry=$serverExpiry (was accExpiry=$accExpiry)")
-                    updateBillingAndAccountExpiry(
-                        newBillingExpiry = serverExpiry,
-                        newAccountExpiry = serverExpiry
-                    )
-                }
-
-                // Update the state and DB with the latest payload for this token
-                val updatedData = subscriptionStateMachine.updatePayloadForToken(
-                    purchase.purchaseToken, updatedPurchase.payload, updatedPurchase)
-                if (updatedData != null) {
-                    subscriptionStatusRepository.updateDeveloperPayload(
-                        updatedData.subscriptionStatus.id,
-                        updatedPurchase.payload,
-                        System.currentTimeMillis()
-                    )
-                } else {
-                    Logger.w(LOG_TAG_PROXY, "$TAG; processRpnPurchase: machine not serving token=${purchase.purchaseToken.take(8)}; payload not updated")
-                }
+                applyServerEntitlement(updatedPurchase, purchase, accExpiry)
             } else {
                 Logger.w(LOG_TAG_PROXY, "$TAG; processRpnPurchase: server entitlement returned but payload unusable, using DB payload as fallback")
                 // Construct a purchase with the DB payload so activateRpn has something to store
@@ -2232,6 +2209,37 @@ object RpnProxyManager : KoinComponent {
                 effectivePurchase = purchase.copy(payload = existingSubs.developerPayload)
             }
             effectivePurchase
+        }
+    }
+
+    private suspend fun applyServerEntitlement(
+        updatedPurchase: PurchaseDetail,
+        purchase: PurchaseDetail,
+        accExpiry: Long
+    ) {
+        Logger.i(LOG_TAG_PROXY, "$TAG; processRpnPurchase: server entitlement received for ${updatedPurchase.productId}")
+
+        // Persist the server-returned expiry
+        val serverExpiry = updatedPurchase.expiryTime
+        if (serverExpiry > 0L && serverExpiry != Long.MAX_VALUE && serverExpiry != accExpiry) {
+            Logger.i(LOG_TAG_PROXY, "$TAG; processRpnPurchase: persisting server expiry=$serverExpiry (was accExpiry=$accExpiry)")
+            updateBillingAndAccountExpiry(
+                newBillingExpiry = serverExpiry,
+                newAccountExpiry = serverExpiry
+            )
+        }
+
+        // Update the state and DB with the latest payload for this token
+        val updatedData = subscriptionStateMachine.updatePayloadForToken(
+            purchase.purchaseToken, updatedPurchase.payload, updatedPurchase)
+        if (updatedData != null) {
+            subscriptionStatusRepository.updateDeveloperPayload(
+                updatedData.subscriptionStatus.id,
+                updatedPurchase.payload,
+                System.currentTimeMillis()
+            )
+        } else {
+            Logger.w(LOG_TAG_PROXY, "$TAG; processRpnPurchase: machine not serving token=${purchase.purchaseToken.take(8)}; payload not updated")
         }
     }
 
