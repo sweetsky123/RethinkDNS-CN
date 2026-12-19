@@ -214,6 +214,7 @@ object BugReportZipper {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun rebuildZipFile(tempFile: File, zipFile: File, curZip: ZipFile, file: File) {
         // create temp zip with existing content + new file
         FileOutputStream(tempFile).use { fos ->
@@ -229,6 +230,7 @@ object BugReportZipper {
         replaceZipWithTemp(tempFile, zipFile)
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun copyExistingEntriesToZip(zipFile: File, czf: ZipFile, zos: ZipOutputStream, file: File) {
         // Check total size before adding files
         val currentSize = zipFile.length()
