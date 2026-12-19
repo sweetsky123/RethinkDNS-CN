@@ -191,6 +191,7 @@ class BackupHelper private constructor() {
                     ze = zis.nextEntry
                 }
             } catch (e: Exception) {
+                Logger.w(Logger.LOG_TAG_BACKUP_RESTORE, "err unzipping backup: ${e.message}", e)
                 return false
             } finally {
                 zis?.close()

@@ -2536,6 +2536,7 @@ class GoVpnAdapter : KoinComponent {
                 val fragment = uri.rawFragment?.let { "#$it" }.orEmpty()
                 "$scheme://$ipHost$portPart$path$query$fragment"
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_VPN, "err replacing host with ip in url ${url}: ${e.message}", e)
                 url
             }
         }

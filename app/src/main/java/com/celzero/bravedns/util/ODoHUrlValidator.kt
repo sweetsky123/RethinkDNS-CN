@@ -48,6 +48,7 @@ object ODoHUrlValidator {
                 !hasUnescapedIpv6ScopeSeparator(uri) &&
                 (uri.port == -1 || uri.port in 1..65535)
         } catch (e: URISyntaxException) {
+            Logger.w(Logger.LOG_TAG_VPN, "err validating proxy url: ${e.message}", e)
             false
         }
     }
@@ -78,6 +79,7 @@ object ODoHUrlValidator {
                 uri.query == null &&
                 uri.fragment == null
         } catch (e: URISyntaxException) {
+            Logger.w(Logger.LOG_TAG_VPN, "err validating proxy url: ${e.message}", e)
             false
         }
     }

@@ -1051,6 +1051,7 @@ class DnsBlocklistBottomSheet : BaseBottomSheetDialogFragment() {
                 )
                 .transition(DrawableTransitionOptions.withCrossFade(factory))
         } catch (e: Exception) {
+            Logger.w(LOG_TAG_DNS, "err looking up image: ${e.message}", e)
             null
         }
     }

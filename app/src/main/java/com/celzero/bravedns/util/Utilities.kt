@@ -797,6 +797,7 @@ object Utilities {
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(listing)))
         } catch (e: ActivityNotFoundException) {
+            Logger.w(LOG_TAG_APP_UPDATE, "no handler for $listing, trying web listing: ${e.message}", e)
             Logger.w(LOG_TAG_APP_UPDATE, "no handler for $listing, trying web listing")
             try {
                 activity.startActivity(
@@ -806,6 +807,7 @@ object Utilities {
                     )
                 )
             } catch (e: ActivityNotFoundException) {
+                Logger.w(LOG_TAG_APP_UPDATE, "err opening web listing: ${e.message}", e)
                 showToastUiCentered(activity, activity.getString(R.string.no_browser_error), Toast.LENGTH_SHORT)
             }
         }

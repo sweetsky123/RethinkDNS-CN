@@ -625,6 +625,7 @@ object DomainRulesManager : KoinComponent {
                     val uri = java.net.URI(trimmedInput)
                     uri.host?.removePrefix("www.") // remove 'www.' prefix if present
                 } catch (e: Exception) {
+                    Logger.w(LOG_TAG_DNS, "err extracting host from url: ${e.message}", e)
                     null
                 }
             }

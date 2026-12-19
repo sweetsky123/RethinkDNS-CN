@@ -216,6 +216,7 @@ fun RpnSupportScreen() {
                     SupportDiagnostics.launchEmailIntent(context, emailBody, supportZip, category)
                 }
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_UI, "$TAG err sending support report: ${e.message}", e)
                 withContext(Dispatchers.Main) {
                     sending = false
                     tvToast(context, context.getString(R.string.support_error_collect))

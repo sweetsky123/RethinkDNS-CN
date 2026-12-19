@@ -111,6 +111,7 @@ class NonStoreAppUpdater(
                                 listener.onUpdateAvailable(AppUpdater.InstallSource.OTHER)
                             }
                         } catch (e: Exception) {
+                            Logger.w(LOG_TAG_APP_UPDATE, "err checking for update: ${e.message}", e)
                             listener.onUpdateCheckFailed(
                                 AppUpdater.InstallSource.OTHER,
                                 isInteractive

@@ -278,6 +278,7 @@ class AppWiseDomainsAdapter(
                     )
                     .transition(DrawableTransitionOptions.withCrossFade(factory))
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_DNS, "err loading fav icon: ${e.message}", e)
                 null
             }
         }

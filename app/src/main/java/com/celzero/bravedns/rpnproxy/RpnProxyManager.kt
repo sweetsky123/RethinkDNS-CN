@@ -1376,6 +1376,7 @@ object RpnProxyManager : KoinComponent {
                     val expiryMs = try {
                         parseWsExpiryMs(JSONObject(String(finalBytes)))
                     } catch (e: Exception) {
+                        Logger.w(LOG_TAG_PROXY, "registerProxy: err parsing entitlement expiry: ${e.message}", e)
                         null
                     }
                     if (expiryMs != null && expiryMs <= System.currentTimeMillis()) {

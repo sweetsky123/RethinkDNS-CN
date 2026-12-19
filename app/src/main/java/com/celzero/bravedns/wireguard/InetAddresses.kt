@@ -20,6 +20,7 @@ package com.celzero.bravedns.wireguard
 
 import android.net.InetAddresses
 import android.os.Build
+import com.celzero.bravedns.util.Logger
 import java.lang.reflect.Method
 import java.net.InetAddress
 import java.net.UnknownHostException
@@ -76,6 +77,7 @@ object InetAddresses {
         } catch (e: IllegalArgumentException) {
             throw ParseException(InetAddress::class.java, address, e)
         } catch (e: Exception) {
+            Logger.w(Logger.LOG_TAG_VPN, "err parsing numeric address ${address}: ${e.message}", e)
             val cause = e.cause
             // Re-throw parsing exceptions with the original type, as callers might try to catch
             // them. On the other hand, callers cannot be expected to handle reflection failures.

@@ -59,6 +59,7 @@ import com.celzero.bravedns.tv.ui.theme.TvShapes
 import com.celzero.bravedns.tv.ui.theme.TvSpacing
 import com.celzero.bravedns.tv.ui.theme.TvSurfaceStyles
 import androidx.tv.material3.Text
+import com.celzero.bravedns.util.Logger
 import com.celzero.bravedns.util.Utilities
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -118,6 +119,7 @@ fun RpnPingScreen() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Logger.w(Logger.LOG_TAG_VPN, "RpnPingScreen: err running ping test: ${e.message}", e)
                 RpnProxyManager.recordPingTest(
                     targets = "",
                     outcome = PingTestOutcome.FAILURE,

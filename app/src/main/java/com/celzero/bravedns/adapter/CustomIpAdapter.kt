@@ -348,6 +348,7 @@ class CustomIpAdapter(private val context: Context, private val type: CustomRule
             val inetAddr = try {
                 IPAddressString(ip.ipAddress).hostAddress.toInetAddress()
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_UI, "err converting custom ip address: ${e.message}", e)
                 null // invalid ip
             }
 
@@ -495,6 +496,7 @@ class CustomIpAdapter(private val context: Context, private val type: CustomRule
             val inetAddr = try {
                 IPAddressString(ip.ipAddress).hostAddress.toInetAddress()
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_UI, "err converting custom ip address: ${e.message}", e)
                 null // invalid ip
             }
 

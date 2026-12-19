@@ -538,6 +538,7 @@ class DnsLogAdapter(val context: Context, val loadFavIcon: Boolean, val isRethin
                     )
                     .transition(withCrossFade(factory))
             } catch (e: Exception) {
+                Logger.w(LOG_TAG_DNS, "err loading fav icon: ${e.message}", e)
                 null
             }
         }
