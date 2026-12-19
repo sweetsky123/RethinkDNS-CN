@@ -13,14 +13,14 @@ jobs:
 
     steps:
       - name: 🥏 Checkout
-        uses: actions/checkout@v4
-      - name: ☕️ JREv17
-        uses: actions/setup-java@v5
+        uses: actions/checkout@v7
+      - name: ☕️ JREv27
+        uses: actions/setup-java@v6
         with:
           # default: jdk
           java-package: 'jre'
           # github.com/actions/setup-java/blob/main/docs/advanced-usage.md#Java-version-file
-          java-version: '17'
+          java-version: '27'
           # github.com/actions/setup-java?tab=readme-ov-file#supported-distributions
           distribution: 'temurin'
       - name: 🤺 Detekt
@@ -42,7 +42,7 @@ jobs:
         env:
           RUNID: ${{ github.run_id }}
           DETEKT_VER: "2.0.0-alpha.6"
-          JVM_TARGET: "17"
+          JVM_TARGET: "27"
           # one of: [Error, Warning, Info, Never]
           SEV: "Warning"
 
@@ -62,7 +62,7 @@ jobs:
 
       - name: 🗃️ Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: "rethink-app-detekt-${{ github.run_id }}.sarif"
           path: "rethink-app-detekt-${{ github.run_id }}.sarif"

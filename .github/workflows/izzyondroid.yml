@@ -23,15 +23,15 @@ jobs:
     steps:
       # source code.
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
-      # Java 17 required to build the app
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
+      # Java 27 required to build the app
+      - name: Set up JDK 27
+        uses: actions/setup-java@v6
         with:
-          java-version: '17'
+          java-version: '27'
           distribution: 'temurin'
 
       # IzzyOnDroid signing keystore (encrypted)
@@ -116,7 +116,7 @@ jobs:
 
       # Upload the APKs as a GitHub Actions artifact.
       - name: Upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rethink-${{ github.ref_name }}-izzy
           path: izzy-release/*.apk
