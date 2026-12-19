@@ -4759,12 +4759,24 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Network
         }
 
         val winId = if (RpnProxyManager.isRpnActive()) VpnController.getWinProxyId() else ""
-        val active: Boolean = when {
+        if (isProxyActiveForPing(proxyId, winId)) {
+            Logger.d(LOG_TAG_VPN, "rpnProxiesToPing: start ping for proxy $proxyId")
+            wgProxyPingController.startPing(proxyId)
+        } else {
+            Logger.vv(
+                LOG_TAG_VPN,
+                "rpnProxiesToPing: proxy $proxyId is not active, skip ping"
+            )
+        }
+    }
+
+    private suspend fun isProxyActiveForPing(proxyId: String, winId: String?): Boolean {
+        return when {
             proxyId == winId -> {
                 val config = RpnProxyManager.getAutoServer()
                 if (config == null) {
                     Logger.w(LOG_TAG_VPN, "rpnProxiesToPing: auto config is null")
-                    return
+                    return false
                 }
                 config.isEnabled
             }
@@ -4773,7 +4785,7 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Network
                     proxyId.removePrefix(Backend.RpnWin)
                 ) ?: run {
                     Logger.w(LOG_TAG_VPN, "rpnProxiesToPing: config is null for $proxyId")
-                    return
+                    return false
                 }
                 config.isEnabled
             }
@@ -4786,21 +4798,11 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Network
                     null
                 } ?: run {
                     Logger.w(LOG_TAG_VPN, "rpnProxiesToPing: config is null for $proxyId")
-                    return
+                    return false
                 }
                 config.isActive
             }
-            else -> return
-        }
-
-        if (active) {
-            Logger.d(LOG_TAG_VPN, "rpnProxiesToPing: start ping for proxy $proxyId")
-            wgProxyPingController.startPing(proxyId)
-        } else {
-            Logger.vv(
-                LOG_TAG_VPN,
-                "rpnProxiesToPing: proxy $proxyId is not active, skip ping"
-            )
+            else -> false
         }
     }
 

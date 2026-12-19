@@ -181,82 +181,8 @@ object PipKeyManager : KoinComponent {
             if (cachedBody != null) {
                 return@withLock parsePublicKeyResponseLocked(cachedBody)
             }
-
-            var works = false
-            try {
-                val lenientGson = com.google.gson.GsonBuilder().setLenient().create()
-                val retrofit =
-                    RetrofitManager.getRpnBaseBuilder(persistentState.routeRethinkInRethink)
-                        .addConverterFactory(SafeResponseConverterFactory())
-                        .addConverterFactory(GsonConverterFactory.create(lenientGson))
-                        .build()
-                val retrofitInterface = retrofit.create(IBillingServerApi::class.java)
-
-                val response = retrofitInterface.getPublicKey(persistentState.appVersion.toString())
-
-                if (response?.isSuccessful == false) {
-                    Logger.w(
-                        LOG_TAG_PROXY,
-                        "$TAG publicKeyUsable: response is not successful, code: ${response.code()}, message: ${response.message()}"
-                    )
-                    return@withLock null // signal retry
-                }
-
-                val responseBody = response?.body()
-
-                if (responseBody == null) {
-                    Logger.w(LOG_TAG_PROXY, "$TAG publicKeyUsable: response body is null")
-                    return@withLock null // signal retry
-                }
-
-                // Cache the full response body so TcpProxyHelper (or a second
-                // PipKeyManager call within the same process lifetime) can reuse it.
-                publicKeyResponseBody = responseBody.toString()
-
-                Logger.v(LOG_TAG_PROXY, "$TAG publicKeyUsable: response body size: ${responseBody.size()}")
-                // responseBody is already a JsonObject, no need to parse again
-                val status = responseBody.get("status")?.asString ?: ""
-                works = status == STATUS_OK
-                val minVersionCode = responseBody.get("minvcode")?.asString?.toIntOrNull()
-                val publicKey = responseBody.get("pubkey")?.asString ?: ""
-
-                if (minVersionCode == null || minVersionCode > persistentState.appVersion) {
-                    Logger.w(
-                        LOG_TAG_PROXY,
-                        "$TAG publicKeyUsable: minvcode $minVersionCode is less than app version ${persistentState.appVersion}"
-                    )
-                    isRethinkPlusAvailableForDevice = false
-                    recentFailureError = ERR_UNSUPPORTED_VERSION
-                    return@withLock Pair(false, recentFailureError)
-                }
-
-                availabilityData = processAvailabilityData(responseBody.toString())
-
-                Logger.i(LOG_TAG_PROXY, "$TAG publicKeyUsable: minvcode: $minVersionCode, pub-key: ${publicKey.length}, status: $status")
-                recentFailureError = ""
-                isRethinkPlusAvailableForDevice = works
-                return@withLock Pair(works, availabilityData.toString())
-            } catch (e: UnknownHostException) {
-                Logger.w(LOG_TAG_PROXY, "$TAG err; no internet connection: ${e.message}")
-                recentFailureError = ERR_INTERNET_UNAVAILABLE
-                isRethinkPlusAvailableForDevice = false
-                return@withLock null // signal retry
-            } catch (e: ConnectException) {
-                Logger.w(LOG_TAG_PROXY, "$TAG err; connection failed: ${e.message}")
-                recentFailureError = ERR_INTERNET_UNAVAILABLE
-                isRethinkPlusAvailableForDevice = false
-                return@withLock null // signal retry
-            } catch (e: SocketTimeoutException) {
-                Logger.w(LOG_TAG_PROXY, "$TAG err; connection timed out: ${e.message}")
-                recentFailureError = ERR_INTERNET_UNAVAILABLE
-                isRethinkPlusAvailableForDevice = false
-                return@withLock null // signal retry
-            } catch (e: Exception) {
-                Logger.e(LOG_TAG_PROXY, "$TAG err; public key usable: ${e.message}")
-                return@withLock null // signal retry
-            }
+            fetchPublicKeyLocked()
         }
-
         // Retry outside the mutex so the recursive re-entry can re-acquire it.
         if (result == null && isRetryRequired(retryCount)) {
             Logger.i(LOG_TAG_PROXY, "$TAG retrying publicKeyUsable for $retryCount")
@@ -267,6 +193,81 @@ object PipKeyManager : KoinComponent {
         recentFailureError = ERR_NOT_AVAILABLE
         isRethinkPlusAvailableForDevice = false
         return result ?: Pair(false, ERR_NOT_AVAILABLE)
+    }
+
+    private suspend fun fetchPublicKeyLocked(): Pair<Boolean, String>? {
+        try {
+            val lenientGson = com.google.gson.GsonBuilder().setLenient().create()
+            val retrofit =
+                RetrofitManager.getRpnBaseBuilder(persistentState.routeRethinkInRethink)
+                    .addConverterFactory(SafeResponseConverterFactory())
+                    .addConverterFactory(GsonConverterFactory.create(lenientGson))
+                    .build()
+            val retrofitInterface = retrofit.create(IBillingServerApi::class.java)
+
+            val response = retrofitInterface.getPublicKey(persistentState.appVersion.toString())
+
+            if (response?.isSuccessful == false) {
+                Logger.w(
+                    LOG_TAG_PROXY,
+                    "$TAG publicKeyUsable: response is not successful, code: ${response.code()}, message: ${response.message()}"
+                )
+                return null // signal retry
+            }
+
+            val responseBody = response?.body()
+
+            if (responseBody == null) {
+                Logger.w(LOG_TAG_PROXY, "$TAG publicKeyUsable: response body is null")
+                return null // signal retry
+            }
+
+            // Cache the full response body so TcpProxyHelper (or a second
+            // PipKeyManager call within the same process lifetime) can reuse it.
+            publicKeyResponseBody = responseBody.toString()
+
+            Logger.v(LOG_TAG_PROXY, "$TAG publicKeyUsable: response body size: ${responseBody.size()}")
+            // responseBody is already a JsonObject, no need to parse again
+            val status = responseBody.get("status")?.asString ?: ""
+            val works = status == STATUS_OK
+            val minVersionCode = responseBody.get("minvcode")?.asString?.toIntOrNull()
+            val publicKey = responseBody.get("pubkey")?.asString ?: ""
+
+            if (minVersionCode == null || minVersionCode > persistentState.appVersion) {
+                Logger.w(
+                    LOG_TAG_PROXY,
+                    "$TAG publicKeyUsable: minvcode $minVersionCode is less than app version ${persistentState.appVersion}"
+                )
+                isRethinkPlusAvailableForDevice = false
+                recentFailureError = ERR_UNSUPPORTED_VERSION
+                return Pair(false, recentFailureError)
+            }
+
+            availabilityData = processAvailabilityData(responseBody.toString())
+
+            Logger.i(LOG_TAG_PROXY, "$TAG publicKeyUsable: minvcode: $minVersionCode, pub-key: ${publicKey.length}, status: $status")
+            recentFailureError = ""
+            isRethinkPlusAvailableForDevice = works
+            return Pair(works, availabilityData.toString())
+        } catch (e: UnknownHostException) {
+            Logger.w(LOG_TAG_PROXY, "$TAG err; no internet connection: ${e.message}")
+            recentFailureError = ERR_INTERNET_UNAVAILABLE
+            isRethinkPlusAvailableForDevice = false
+            return null // signal retry
+        } catch (e: ConnectException) {
+            Logger.w(LOG_TAG_PROXY, "$TAG err; connection failed: ${e.message}")
+            recentFailureError = ERR_INTERNET_UNAVAILABLE
+            isRethinkPlusAvailableForDevice = false
+            return null // signal retry
+        } catch (e: SocketTimeoutException) {
+            Logger.w(LOG_TAG_PROXY, "$TAG err; connection timed out: ${e.message}")
+            recentFailureError = ERR_INTERNET_UNAVAILABLE
+            isRethinkPlusAvailableForDevice = false
+            return null // signal retry
+        } catch (e: Exception) {
+            Logger.e(LOG_TAG_PROXY, "$TAG err; public key usable: ${e.message}")
+            return null // signal retry
+        }
     }
 
     /**

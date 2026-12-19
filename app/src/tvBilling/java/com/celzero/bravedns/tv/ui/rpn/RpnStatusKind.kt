@@ -459,23 +459,27 @@ internal fun canRevokePurchase(
     val planId = detail?.planId?.takeIf { it.isNotBlank() } ?: status.planId
     val productId = detail?.productId?.takeIf { it.isNotBlank() } ?: status.productId
     val dayMs = 24L * 60 * 60 * 1000
-    val revokeWindowMs = when {
-        productId == InAppBillingHandler.ONE_TIME_PRODUCT_2YRS ||
-            planId == InAppBillingHandler.ONE_TIME_PRODUCT_2YRS ->
+    val revokeWindowMs = revokeWindowMsFor(productId, planId, dayMs)
+    return (nowMs - purchaseTs) < revokeWindowMs
+}
+
+private fun revokeWindowMsFor(productId: String, planId: String, dayMs: Long): Long {
+    return when {
+        matchesProductOrPlan(productId, planId, InAppBillingHandler.ONE_TIME_PRODUCT_2YRS) ->
             InAppBillingHandler.REVOKE_WINDOW_ONE_TIME_2YRS_DAYS * dayMs
-        productId == InAppBillingHandler.ONE_TIME_PRODUCT_5YRS ||
-            planId == InAppBillingHandler.ONE_TIME_PRODUCT_5YRS ->
+        matchesProductOrPlan(productId, planId, InAppBillingHandler.ONE_TIME_PRODUCT_5YRS) ->
             InAppBillingHandler.REVOKE_WINDOW_ONE_TIME_5YRS_DAYS * dayMs
-        productId == InAppBillingHandler.SUBS_PRODUCT_YEARLY ||
-            planId == InAppBillingHandler.SUBS_PRODUCT_YEARLY ->
+        matchesProductOrPlan(productId, planId, InAppBillingHandler.SUBS_PRODUCT_YEARLY) ->
             InAppBillingHandler.REVOKE_WINDOW_SUBS_YEARLY_DAYS * dayMs
-        productId == InAppBillingHandler.SUBS_PRODUCT_MONTHLY ||
-            planId == InAppBillingHandler.SUBS_PRODUCT_MONTHLY ->
+        matchesProductOrPlan(productId, planId, InAppBillingHandler.SUBS_PRODUCT_MONTHLY) ->
             InAppBillingHandler.REVOKE_WINDOW_SUBS_MONTHLY_DAYS * dayMs
         isOneTimeProduct(productId, planId) -> InAppBillingHandler.REVOKE_WINDOW_ONE_TIME_2YRS_DAYS * dayMs
         else -> InAppBillingHandler.REVOKE_WINDOW_SUBS_MONTHLY_DAYS * dayMs
     }
-    return (nowMs - purchaseTs) < revokeWindowMs
+}
+
+private fun matchesProductOrPlan(productId: String, planId: String, id: String): Boolean {
+    return productId == id || planId == id
 }
 
 /**

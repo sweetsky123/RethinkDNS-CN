@@ -66,38 +66,57 @@ object BlocklistStatsAggregator {
         val tagsByKey = HashMap<String, MutableSet<String>>()
 
         combos.forEach { entry ->
-            // collect the distinct list names found in this row's CSV first,
-            // so the row's count is added once per name regardless of how many
-            // of its tags matched
-            val namesInRow = LinkedHashMap<String, MutableSet<String>>()
-            val displayInRow = HashMap<String, String>()
-            entry.combo.split(",").forEach { rawToken ->
-                val token = rawToken.trim()
-                if (token.isEmpty()) return@forEach
-                val colon = token.indexOf(':')
-                val name = if (colon >= 0) token.substring(0, colon) else token
-                if (name.isEmpty()) return@forEach
-                val tag = if (colon >= 0) token.substring(colon + 1).lowercase() else ""
-                if (filterKeys.isNotEmpty() && tag !in filterKeys) return@forEach
-                val key = name.lowercase()
-                displayInRow.putIfAbsent(key, name)
-                namesInRow.getOrPut(key) { mutableSetOf() }
-                // count distinct tags, not distinct tokens: the same list can
-                // appear under different name casings ("Privacy:x", "privacy:x")
-                if (tag.isNotEmpty()) namesInRow.getValue(key).add(tag)
-            }
-            namesInRow.forEach { (key, tags) ->
-                displayByKey.putIfAbsent(key, displayInRow[key] ?: key)
-                countByKey[key] = (countByKey[key] ?: 0) + entry.count
-                if (tags.isNotEmpty()) {
-                    tagsByKey.getOrPut(key) { mutableSetOf() }.addAll(tags)
-                }
-            }
+            addComboRow(entry, filterKeys, countByKey, displayByKey, tagsByKey)
         }
 
         return countByKey.map { (key, count) ->
             BlocklistStat(displayByKey[key] ?: key, count, tagsByKey[key]?.size ?: 1)
         }.sortedByDescending { it.count }
+    }
+
+    private fun addComboRow(
+        entry: BlocklistComboCount,
+        filterKeys: Set<String>,
+        countByKey: HashMap<String, Int>,
+        displayByKey: HashMap<String, String>,
+        tagsByKey: HashMap<String, MutableSet<String>>
+    ) {
+        // collect the distinct list names found in this row's CSV first,
+        // so the row's count is added once per name regardless of how many
+        // of its tags matched
+        val namesInRow = LinkedHashMap<String, MutableSet<String>>()
+        val displayInRow = HashMap<String, String>()
+        entry.combo.split(",").forEach { rawToken ->
+            addRowToken(rawToken, filterKeys, namesInRow, displayInRow)
+        }
+        namesInRow.forEach { (key, tags) ->
+            displayByKey.putIfAbsent(key, displayInRow[key] ?: key)
+            countByKey[key] = (countByKey[key] ?: 0) + entry.count
+            if (tags.isNotEmpty()) {
+                tagsByKey.getOrPut(key) { mutableSetOf() }.addAll(tags)
+            }
+        }
+    }
+
+    private fun addRowToken(
+        rawToken: String,
+        filterKeys: Set<String>,
+        namesInRow: LinkedHashMap<String, MutableSet<String>>,
+        displayInRow: HashMap<String, String>
+    ) {
+        val token = rawToken.trim()
+        if (token.isEmpty()) return
+        val colon = token.indexOf(':')
+        val name = if (colon >= 0) token.substring(0, colon) else token
+        if (name.isEmpty()) return
+        val tag = if (colon >= 0) token.substring(colon + 1).lowercase() else ""
+        if (filterKeys.isNotEmpty() && tag !in filterKeys) return
+        val key = name.lowercase()
+        displayInRow.putIfAbsent(key, name)
+        namesInRow.getOrPut(key) { mutableSetOf() }
+        // count distinct tags, not distinct tokens: the same list can
+        // appear under different name casings ("Privacy:x", "privacy:x")
+        if (tag.isNotEmpty()) namesInRow.getValue(key).add(tag)
     }
 
     /**

@@ -118,37 +118,39 @@ object ProcessInfoCollector {
             }
             buildString {
                 append("THREADS (${threads.size} total)\n\n")
-                threads.forEach { t ->
-                    append("${t.tid}  [${t.name}]  ${t.state}\n")
-
-                    val hasSchedstat = t.timeslices > 0 || t.runningNs > 0
-                    if (hasSchedstat) {
-                        append("  run=${fmtNs(t.runningNs)}  wait=${fmtNs(t.waitingNs)}" +
-                                "  slices=${fmtNum(t.timeslices)}\n")
-                    }
-
-                    val hasSchedFields = t.waitMax > 0 || t.nrWakeups > 0 ||
-                            t.nrInvoluntarySwitches > 0 || t.nrVoluntarySwitches > 0
-                    if (hasSchedFields) {
-                        val line = StringBuilder("  ")
-                        if (t.waitMax > 0)               line.append("wait_max=${fmtNs(t.waitMax)}  ")
-                        if (t.nrWakeups > 0)             line.append("wakeups=${fmtNum(t.nrWakeups)}  ")
-                        if (t.nrMigrations > 0)          line.append("mig=${fmtNum(t.nrMigrations)}  ")
-                        if (t.nrInvoluntarySwitches > 0) line.append("inv_sw=${fmtNum(t.nrInvoluntarySwitches)}  ")
-                        if (t.nrVoluntarySwitches > 0)   line.append("vol_sw=${fmtNum(t.nrVoluntarySwitches)}")
-                        append(line.toString().trimEnd()).append("\n")
-                    }
-
-                    if (t.schedstatRaw.isNotBlank()) {
-                        append("  schedstat: ${t.schedstatRaw}\n")
-                    }
-                    append("\n")
-                }
+                threads.forEach { t -> append(threadBlock(t)) }
             }
         } catch (e: Exception) {
             Logger.w(LOG_TAG_BUG_REPORT, "$TAG threads error: ${e.message}", e)
             "threads: error (${e.message})\n"
         }
+    }
+
+    private fun threadBlock(t: KernelProc.ThreadSchedInfo): String {
+        val sb = StringBuilder("${t.tid}  [${t.name}]  ${t.state}\n")
+        if (t.timeslices > 0 || t.runningNs > 0) {
+            sb.append("  run=${fmtNs(t.runningNs)}  wait=${fmtNs(t.waitingNs)}" +
+                    "  slices=${fmtNum(t.timeslices)}\n")
+        }
+        sb.append(schedFieldsBlock(t))
+        if (t.schedstatRaw.isNotBlank()) {
+            sb.append("  schedstat: ${t.schedstatRaw}\n")
+        }
+        sb.append("\n")
+        return sb.toString()
+    }
+
+    private fun schedFieldsBlock(t: KernelProc.ThreadSchedInfo): String {
+        val hasSchedFields = t.waitMax > 0 || t.nrWakeups > 0 ||
+                t.nrInvoluntarySwitches > 0 || t.nrVoluntarySwitches > 0
+        if (!hasSchedFields) return ""
+        val line = StringBuilder("  ")
+        if (t.waitMax > 0)               line.append("wait_max=${fmtNs(t.waitMax)}  ")
+        if (t.nrWakeups > 0)             line.append("wakeups=${fmtNum(t.nrWakeups)}  ")
+        if (t.nrMigrations > 0)          line.append("mig=${fmtNum(t.nrMigrations)}  ")
+        if (t.nrInvoluntarySwitches > 0) line.append("inv_sw=${fmtNum(t.nrInvoluntarySwitches)}  ")
+        if (t.nrVoluntarySwitches > 0)   line.append("vol_sw=${fmtNum(t.nrVoluntarySwitches)}")
+        return line.toString().trimEnd() + "\n"
     }
 
     /** Full detailed memory stats; same as About > Proc > Metrics tab. */

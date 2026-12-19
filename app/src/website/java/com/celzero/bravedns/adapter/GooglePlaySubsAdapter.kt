@@ -141,23 +141,11 @@ class GooglePlaySubsAdapter(
 
             val planTitle = pricing.planTitle
 
-            var currentPrice = ""
-            var discountedPrice = ""
-            var freeTrialDays = 0
-            var isYearly = false
-
-            prod.pricingDetails.forEach { phase ->
-                when {
-                    phase.freeTrialPeriod > 0 -> freeTrialDays = phase.freeTrialPeriod
-                    phase.recurringMode == InAppBillingHandler.RecurringMode.DISCOUNTED -> {
-                        discountedPrice = phase.price
-                    }
-                    phase.recurringMode == InAppBillingHandler.RecurringMode.ORIGINAL -> {
-                        currentPrice = phase.price
-                        isYearly = phase.billingPeriod.contains("Y")
-                    }
-                }
-            }
+            val prices = computePlanPrices(prod)
+            val currentPrice = prices.currentPrice
+            val discountedPrice = prices.discountedPrice
+            val freeTrialDays = prices.freeTrialDays
+            val isYearly = prices.isYearly
 
             val displayPrice = discountedPrice.ifEmpty { currentPrice }
             val isSelected = prod.productId == selectedProductId && prod.planId == selectedPlanId
@@ -182,6 +170,49 @@ class GooglePlaySubsAdapter(
                 binding.billingInfo.text = billingText
             }
 
+            updateSavings(isInApp, pricing, currentPrice, discountedPrice)
+
+            // selection via card stroke only (no radio button)
+            applySelectionStyle(isSelected)
+
+            Logger.d(LOG_TAG_UI, "$TAG Premium Plan: $planTitle, Price: $displayPrice, Yearly: $isYearly, Selected: $isSelected")
+
+            binding.planCard.setOnClickListener { selectPlan(prod, pos) }
+        }
+
+        private data class PlanPrices(
+            val currentPrice: String,
+            val discountedPrice: String,
+            val freeTrialDays: Int,
+            val isYearly: Boolean,
+        )
+
+        private fun computePlanPrices(prod: ProductDetail): PlanPrices {
+            var currentPrice = ""
+            var discountedPrice = ""
+            var freeTrialDays = 0
+            var isYearly = false
+            prod.pricingDetails.forEach { phase ->
+                when {
+                    phase.freeTrialPeriod > 0 -> freeTrialDays = phase.freeTrialPeriod
+                    phase.recurringMode == InAppBillingHandler.RecurringMode.DISCOUNTED -> {
+                        discountedPrice = phase.price
+                    }
+                    phase.recurringMode == InAppBillingHandler.RecurringMode.ORIGINAL -> {
+                        currentPrice = phase.price
+                        isYearly = phase.billingPeriod.contains("Y")
+                    }
+                }
+            }
+            return PlanPrices(currentPrice, discountedPrice, freeTrialDays, isYearly)
+        }
+
+        private fun updateSavings(
+            isInApp: Boolean,
+            pricing: PricingPhase,
+            currentPrice: String,
+            discountedPrice: String
+        ) {
             if (isInApp) {
                 // one-time purchase options carry the offer discount directly
                 // (PricingPhase.discountPercent is populated from Play's
@@ -205,25 +236,20 @@ class GooglePlaySubsAdapter(
             } else {
                 binding.savingsText.visibility = View.GONE
             }
+        }
 
-            // selection via card stroke only (no radio button)
-            applySelectionStyle(isSelected)
+        private fun selectPlan(prod: ProductDetail, pos: Int) {
+            val oldId = selectedProductId
+            val oldPlanId = selectedPlanId
+            selectedProductId = prod.productId
+            selectedPlanId = prod.planId
+            listener.onSubscriptionSelected(prod.productId, prod.planId)
+            Logger.d(LOG_IAB, "Selected Plan: ${prod.productId}, ${prod.planId}")
 
-            Logger.d(LOG_TAG_UI, "$TAG Premium Plan: $planTitle, Price: $displayPrice, Yearly: $isYearly, Selected: $isSelected")
-
-            binding.planCard.setOnClickListener {
-                val oldId = selectedProductId
-                val oldPlanId = selectedPlanId
-                selectedProductId = prod.productId
-                selectedPlanId = prod.planId
-                listener.onSubscriptionSelected(prod.productId, prod.planId)
-                Logger.d(LOG_IAB, "Selected Plan: ${prod.productId}, ${prod.planId}")
-
-                val oldPos = pds.indexOfFirst { it.productId == oldId && it.planId == oldPlanId }
-                if (oldPos != -1) notifyItemChanged(oldPos)
-                notifyItemChanged(pos)
-                animateSelection()
-            }
+            val oldPos = pds.indexOfFirst { it.productId == oldId && it.planId == oldPlanId }
+            if (oldPos != -1) notifyItemChanged(oldPos)
+            notifyItemChanged(pos)
+            animateSelection()
         }
 
         /**

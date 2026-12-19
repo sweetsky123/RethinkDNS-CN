@@ -239,45 +239,7 @@ enum class FirewallRuleset(val id: String, val title: Int, val desc: Int, val ac
 
     companion object {
         fun getFirewallRule(ruleId: String): FirewallRuleset? {
-            return when (ruleId) {
-                RULE0.id -> RULE0
-                RULE1.id -> RULE1
-                RULE1B.id -> RULE1B
-                RULE1C.id -> RULE1C
-                RULE1D.id -> RULE1D
-                RULE1E.id -> RULE1E
-                RULE1F.id -> RULE1F
-                RULE1G.id -> RULE1G
-                RULE1H.id -> RULE1H
-                RULE2.id -> RULE2
-                RULE2B.id -> RULE2B
-                RULE2C.id -> RULE2C
-                RULE2D.id -> RULE2D
-                RULE2E.id -> RULE2E
-                RULE2F.id -> RULE2F
-                RULE2G.id -> RULE2G
-                RULE2H.id -> RULE2H
-                RULE2I.id -> RULE2I
-                RULE3.id -> RULE3
-                RULE4.id -> RULE4
-                RULE5.id -> RULE5
-                RULE6.id -> RULE6
-                RULE7.id -> RULE7
-                RULE8.id -> RULE8
-                RULE9.id -> RULE9
-                RULE9B.id -> RULE9B
-                RULE10.id -> RULE10
-                RULE11.id -> RULE11
-                RULE12.id -> RULE12
-                RULE13.id -> RULE13
-                RULE14.id -> RULE14
-                RULE15.id -> RULE15
-                RULE16.id -> RULE16
-                RULE17.id -> RULE17
-                RULE18.id -> RULE18
-                RULE19.id -> RULE19
-                else -> null
-            }
+            return entries.firstOrNull { it.id == ruleId }
         }
 
         // TODO: Move ico to enum var like for label and desc
@@ -286,38 +248,31 @@ enum class FirewallRuleset(val id: String, val title: Int, val desc: Int, val ac
                 RULE0.id -> R.drawable.ic_whats_new
                 RULE1.id -> R.drawable.ic_app_info
                 RULE1B.id -> R.drawable.ic_auto_start
-                RULE1C.id -> R.drawable.ic_filter_error
+                RULE1C.id, RULE18.id -> R.drawable.ic_filter_error
                 RULE1D.id -> R.drawable.ic_firewall_wifi_on_grey
                 RULE1E.id -> R.drawable.ic_firewall_data_on_grey_alpha
                 RULE1F.id -> R.drawable.ic_univ_metered
                 RULE1G.id -> R.drawable.ic_firewall_lockdown_off
                 RULE1H.id -> R.drawable.ic_bypass_dns_firewall_off
                 RULE2.id -> R.drawable.ic_firewall_block_grey
-                RULE2B.id -> R.drawable.ic_bypass
-                RULE2C.id -> R.drawable.ic_bypass
-                RULE2D.id -> R.drawable.ic_bypass
-                RULE2E.id -> R.drawable.bs_dns_home_screen
-                RULE2F.id -> R.drawable.bs_dns_home_screen
-                RULE2G.id -> R.drawable.bs_dns_home_screen
-                RULE2H.id -> R.drawable.bs_dns_home_screen
-                RULE2I.id -> R.drawable.bs_dns_home_screen
+                RULE2B.id, RULE2C.id, RULE2D.id, RULE15.id -> R.drawable.ic_bypass
+                else -> extraRuleIcon(ruleId)
+            }
+        }
+
+        private fun extraRuleIcon(ruleId: String?): Int {
+            return when (ruleId) {
+                RULE2E.id, RULE2F.id, RULE2G.id, RULE2H.id, RULE2I.id, RULE9.id, RULE14.id -> R.drawable.bs_dns_home_screen
                 RULE3.id -> R.drawable.ic_device_lock
                 RULE4.id -> R.drawable.ic_foreground
                 RULE5.id -> R.drawable.ic_unknown_app
                 RULE6.id -> R.drawable.ic_udp
                 RULE7.id -> R.drawable.ic_prevent_dns_leaks
                 RULE8.id -> R.drawable.bs_firewall_home_screen
-                RULE9.id -> R.drawable.bs_dns_home_screen
                 RULE9B.id -> R.drawable.ic_orbot
                 RULE10.id -> R.drawable.ic_http
                 RULE11.id -> R.drawable.ic_global_lockdown
-                RULE12.id -> R.drawable.ic_proxy_white
-                RULE13.id -> R.drawable.ic_proxy_white
-                RULE14.id -> R.drawable.bs_dns_home_screen
-                RULE15.id -> R.drawable.ic_bypass
-                RULE16.id -> R.drawable.ic_proxy_white
-                RULE17.id -> R.drawable.ic_proxy_white
-                RULE18.id -> R.drawable.ic_filter_error
+                RULE12.id, RULE13.id, RULE16.id, RULE17.id -> R.drawable.ic_proxy_white
                 else -> R.drawable.bs_dns_home_screen
             }
         }
@@ -364,24 +319,14 @@ enum class FirewallRuleset(val id: String, val title: Int, val desc: Int, val ac
             return rule == RULE18.id
         }
 
+        private val HINT_RULES = listOf(
+            RULE1H.id, RULE2B.id, RULE2C.id, RULE2F.id, RULE2H.id, RULE2I.id,
+            RULE7.id, RULE8.id, RULE9.id, RULE9B.id, RULE15.id, RULE19.id
+        )
+
         fun shouldShowHint(rule: String?): Boolean {
             if (rule == null) return false
-
-            return when (rule) {
-                RULE1H.id -> true
-                RULE2B.id -> true
-                RULE2C.id -> true
-                RULE2F.id -> true
-                RULE2H.id -> true
-                RULE2I.id -> true
-                RULE7.id -> true
-                RULE8.id -> true
-                RULE9.id -> true
-                RULE9B.id -> true
-                RULE15.id -> true
-                RULE19.id -> true
-                else -> false
-            }
+            return HINT_RULES.contains(rule)
         }
     }
 }

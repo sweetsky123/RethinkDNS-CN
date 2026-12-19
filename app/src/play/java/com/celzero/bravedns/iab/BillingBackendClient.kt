@@ -574,34 +574,7 @@ class BillingBackendClient(
             } else {
                 buildProductionApi().registerDevice(accountId, didHeader, vcode, meta = meta)
             }
-            return@withContext when {
-                response == null -> {
-                    Logger.e(LOG_IAB, "$TAG $mname [${env.label}]: null response")
-                    DidResult.EMPTY
-                }
-                response.isSuccessful -> {
-                    val did = response.body()?.get("did")?.asString?.trim() ?: ""
-                    if (did.isBlank()) {
-                        Logger.w(LOG_IAB, "$TAG $mname [${env.label}]: server returned blank did, body=${response.body()}, msg=${response.message()}")
-                        DidResult.EMPTY
-                    } else {
-                        Logger.i(LOG_IAB, "$TAG $mname [${env.label}]: received did (len=${did.length})")
-                        DidResult(did)
-                    }
-                }
-                response.code() == 401 -> {
-                    Logger.e(LOG_IAB, "$TAG $mname [${env.label}]: 401 unauthorized, err=${response.errorBody()?.string()}")
-                    DidResult.error(401)
-                }
-                response.code() == 409 -> {
-                    Logger.w(LOG_IAB, "$TAG $mname [${env.label}]: 409 conflict, err=${response.errorBody()?.string()}")
-                    DidResult.error(409)
-                }
-                else -> {
-                    Logger.e(LOG_IAB, "$TAG $mname [${env.label}]: failed code=${response.code()}, err=${response.errorBody()?.string()}")
-                    DidResult.error(response.code())
-                }
-            }
+            return@withContext didResultFromRegisterResponse(response, env)
         } catch (e: UnknownHostException) {
             Logger.w(LOG_IAB, "$TAG $mname [${env.label}]: no internet; ${e.message}")
             DidResult.EMPTY
@@ -614,6 +587,40 @@ class BillingBackendClient(
         } catch (e: Exception) {
             Logger.e(LOG_IAB, "$TAG $mname [${env.label}]: unexpected error; ${e.message}", e)
             DidResult.EMPTY
+        }
+    }
+
+    private fun didResultFromRegisterResponse(
+        response: Response<JsonObject?>?,
+        env: SecureIdentityStore.Env
+    ): DidResult {
+        val mname = "createOrRegisterDid"
+        when {
+            response == null -> {
+                Logger.e(LOG_IAB, "$TAG $mname [${env.label}]: null response")
+                return DidResult.EMPTY
+            }
+            response.isSuccessful -> {
+                val did = response.body()?.get("did")?.asString?.trim() ?: ""
+                if (did.isBlank()) {
+                    Logger.w(LOG_IAB, "$TAG $mname [${env.label}]: server returned blank did, body=${response.body()}, msg=${response.message()}")
+                    return DidResult.EMPTY
+                }
+                Logger.i(LOG_IAB, "$TAG $mname [${env.label}]: received did (len=${did.length})")
+                return DidResult(did)
+            }
+            response.code() == 401 -> {
+                Logger.e(LOG_IAB, "$TAG $mname [${env.label}]: 401 unauthorized, err=${response.errorBody()?.string()}")
+                return DidResult.error(401)
+            }
+            response.code() == 409 -> {
+                Logger.w(LOG_IAB, "$TAG $mname [${env.label}]: 409 conflict, err=${response.errorBody()?.string()}")
+                return DidResult.error(409)
+            }
+            else -> {
+                Logger.e(LOG_IAB, "$TAG $mname [${env.label}]: failed code=${response.code()}, err=${response.errorBody()?.string()}")
+                return DidResult.error(response.code())
+            }
         }
     }
 
@@ -1297,38 +1304,44 @@ class BillingBackendClient(
                 is ApiHandle.Production -> handle.api.consumePurchase(accountId, deviceId, sku, encodedToken, vcode)
                 is ApiHandle.Test -> handle.api.consumePurchase(accountId, deviceId, sku, encodedToken, vcode, test = "")
             }
-            if (response == null) {
-                Logger.e(LOG_IAB, "$TAG $mname [${handle.envLabel}]: null response")
-                return@withContext false
-            }
-            val bodyStr = response.body()?.toString()
-            val errorBody = response.errorBody()?.string()
-            val rawForParsing = bodyStr?.takeIf { it.isNotBlank() } ?: errorBody
-            return@withContext when (val result = RpnPurchaseAckServerResponse.from(rawForParsing, response.code())) {
-                is RpnPurchaseAckServerResponse.Ok -> {
-                    Logger.i(LOG_IAB, "$TAG $mname [${handle.envLabel}]: consumed sku=$sku body=$bodyStr")
-                    true
-                }
-                is RpnPurchaseAckServerResponse.Err -> {
-                    val code = result.payload.httpCode
-                    // Idempotent: "already consumed" 409 is treated as success.
-                    if (code == 409 && result.payload.error.contains("already consumed", ignoreCase = true)) {
-                        Logger.i(LOG_IAB, "$TAG $mname [${handle.envLabel}]: idempotent already consumed sku=$sku")
-                        true
-                    } else {
-                        when {
-                            code == 409 -> Logger.w(LOG_IAB, "$TAG $mname [${handle.envLabel}]: 409 conflict sku=$sku body=$bodyStr")
-                            code in 400..499 -> Logger.e(LOG_IAB, "$TAG $mname [${handle.envLabel}]: permanent client error $code sku=$sku body=$bodyStr")
-                            else -> Logger.w(LOG_IAB, "$TAG $mname [${handle.envLabel}]: transient server error $code sku=$sku")
-                        }
-                        false
-                    }
-                }
-            }
+            return@withContext consumeResultFromResponse(response, handle, sku)
         } catch (e: Exception) {
             Logger.e(LOG_IAB, "$TAG $mname: err ${e.message}", e)
             false
         }
+    }
+
+    private fun consumeResultFromResponse(response: Response<JsonObject?>?, handle: ApiHandle, sku: String): Boolean {
+        val mname = "consumePurchase"
+        if (response == null) {
+            Logger.e(LOG_IAB, "$TAG $mname [${handle.envLabel}]: null response")
+            return false
+        }
+        val bodyStr = response.body()?.toString()
+        val errorBody = response.errorBody()?.string()
+        val rawForParsing = bodyStr?.takeIf { it.isNotBlank() } ?: errorBody
+        return when (val result = RpnPurchaseAckServerResponse.from(rawForParsing, response.code())) {
+            is RpnPurchaseAckServerResponse.Ok -> {
+                Logger.i(LOG_IAB, "$TAG $mname [${handle.envLabel}]: consumed sku=$sku body=$bodyStr")
+                true
+            }
+            is RpnPurchaseAckServerResponse.Err -> consumeErr(result.payload.httpCode, result.payload.error, handle, sku, bodyStr)
+        }
+    }
+
+    private fun consumeErr(code: Int, error: String, handle: ApiHandle, sku: String, bodyStr: String?): Boolean {
+        val mname = "consumePurchase"
+        // Idempotent: "already consumed" 409 is treated as success.
+        if (code == 409 && error.contains("already consumed", ignoreCase = true)) {
+            Logger.i(LOG_IAB, "$TAG $mname [${handle.envLabel}]: idempotent already consumed sku=$sku")
+            return true
+        }
+        when {
+            code == 409 -> Logger.w(LOG_IAB, "$TAG $mname [${handle.envLabel}]: 409 conflict sku=$sku body=$bodyStr")
+            code in 400..499 -> Logger.e(LOG_IAB, "$TAG $mname [${handle.envLabel}]: permanent client error $code sku=$sku body=$bodyStr")
+            else -> Logger.w(LOG_IAB, "$TAG $mname [${handle.envLabel}]: transient server error $code sku=$sku")
+        }
+        return false
     }
 
     /**

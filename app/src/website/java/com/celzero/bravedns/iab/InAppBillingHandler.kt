@@ -3791,22 +3791,7 @@ object InAppBillingHandler : KoinComponent {
         }
 
         return when (val result = billingBackendClient.queryEntitlement(accountId, deviceId, purchase, pt)) {
-            is QueryEntitlementResult.Success -> {
-                val updated = result.purchase
-                val serverAnswered = updated.payload.isNotEmpty() || updated.expiryTime > 0L
-                if (!serverAnswered) {
-                    logd(mname, "empty entitlement response for token=${pt.take(8)}; returning original purchase (fail-safe)")
-                    purchase
-                } else {
-                    if (purchase.productType == ProductType.SUBS &&
-                        updated.expiryTime > System.currentTimeMillis() &&
-                        updated.expiryTime != Long.MAX_VALUE
-                    ) {
-                        subscriptionStateMachine.refreshBillingExpiryFromServer(pt, updated.expiryTime)
-                    }
-                    updated
-                }
-            }
+            is QueryEntitlementResult.Success -> entitlementSuccess(result, purchase, pt, mname)
             is QueryEntitlementResult.Unauthorized -> {
                 loge(mname, "queryEntitlement 401 unauthorized for token=${pt.take(8)}; surfacing auth error")
                 handleUnauthorized401(ServerApiError.Operation.ACKNOWLEDGE, result.accountId, result.deviceId)
@@ -3856,6 +3841,27 @@ object InAppBillingHandler : KoinComponent {
                 result.purchase
             }
         }
+    }
+
+    private suspend fun entitlementSuccess(
+        result: QueryEntitlementResult.Success,
+        purchase: PurchaseDetail,
+        pt: String,
+        mname: String
+    ): PurchaseDetail {
+        val updated = result.purchase
+        val serverAnswered = updated.payload.isNotEmpty() || updated.expiryTime > 0L
+        if (!serverAnswered) {
+            logd(mname, "empty entitlement response for token=${pt.take(8)}; returning original purchase (fail-safe)")
+            return purchase
+        }
+        if (purchase.productType == ProductType.SUBS &&
+            updated.expiryTime > System.currentTimeMillis() &&
+            updated.expiryTime != Long.MAX_VALUE
+        ) {
+            subscriptionStateMachine.refreshBillingExpiryFromServer(pt, updated.expiryTime)
+        }
+        return updated
     }
 
     suspend fun acknowledgePurchaseFromServer(

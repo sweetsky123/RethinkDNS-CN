@@ -304,70 +304,12 @@ class ConnTrackerBottomSheet : BaseBottomSheetDialogFragment(), KoinComponent {
         b.bsConnConnTypeSecondary.visibility = View.GONE
         val isLogLvlDebugOrBelow = Logger.LoggerLevel.fromId(persistentState.goLoggerLevel.toInt())
             ?.isLessThanOrEqualTo(Logger.LoggerLevel.DEBUG) == true
-        // show connId and message if the log level is less than DEBUG
-        if (isLogLvlDebugOrBelow) {
-            b.connectionMessage.text = "${info?.proxyDetails}; ${info?.rpid}; ${info?.connId}; ${info?.message}; ${info?.synack}"
-        } else {
-            b.connectionMessage.text = info?.message
-        }
-
+        updateConnMessage(isLogLvlDebugOrBelow)
         val cid = info?.connId.orEmpty()
         Logger.d(LOG_TAG_FIREWALL, "connId: $cid, isLogLvlDebugOrBelow: $isLogLvlDebugOrBelow")
-        if (cid.isEmpty() || !isLogLvlDebugOrBelow) {
-            b.connectionCid.visibility = View.GONE
-        } else {
-            b.connectionCid.text = cid
-            b.connectionCid.visibility = View.VISIBLE
-        }
-
-        io {
-            val currentInfo = info
-            val hasCid = currentInfo != null && VpnController.hasCid(currentInfo.connId, currentInfo.uid)
-            uiCtx {
-                if (hasCid) {
-                    b.bsConnConnDuration.text =
-                        getString(
-                            R.string.two_argument_space,
-                            getString(R.string.lbl_active),
-                            getString(R.string.symbol_green_circle)
-                        )
-                } else {
-                    val duration = UIUtils.getDurationInHumanReadableFormat(requireContext(), info?.duration ?: 0)
-                    if (duration.isEmpty()) {
-                        b.bsConnConnDuration.text =
-                            getString(
-                                R.string.two_argument_space,
-                                getString(R.string.symbol_hyphen),
-                                getString(R.string.symbol_clock)
-                            )
-                    } else {
-                        b.bsConnConnDuration.text =
-                            getString(
-                                R.string.two_argument_space,
-                                duration,
-                                getString(R.string.symbol_clock)
-                            )
-                    }
-                }
-            }
-        }
-
-        val connType = ConnectionTracker.ConnType.get(info?.connType)
-        if (connType.isMetered()) {
-            b.bsConnConnType.text =
-                getString(
-                    R.string.two_argument_space,
-                    getString(R.string.ada_app_metered),
-                    getString(R.string.symbol_currency)
-                )
-        } else {
-            b.bsConnConnType.text =
-                getString(
-                    R.string.two_argument_space,
-                    getString(R.string.ada_app_unmetered),
-                    getString(R.string.symbol_global)
-                )
-        }
+        updateConnCid(cid, isLogLvlDebugOrBelow)
+        updateConnDuration()
+        updateConnTypeText()
 
         val noMessageOrDuration = info?.message?.isEmpty() == true && info?.duration == 0 &&
             info?.downloadBytes == 0L
@@ -377,22 +319,83 @@ class ConnTrackerBottomSheet : BaseBottomSheetDialogFragment(), KoinComponent {
             b.bsConnConnTypeSecondary.text = b.bsConnConnType.text
             return
         }
+        updateConnBytes()
+    }
 
+    // show connId and message if the log level is less than DEBUG
+    private fun updateConnMessage(isLogLvlDebugOrBelow: Boolean) {
+        b.connectionMessage.text = if (isLogLvlDebugOrBelow) {
+            "${info?.proxyDetails}; ${info?.rpid}; ${info?.connId}; ${info?.message}; ${info?.synack}"
+        } else {
+            info?.message
+        }
+    }
+
+    private fun updateConnCid(cid: String, isLogLvlDebugOrBelow: Boolean) {
+        if (cid.isEmpty() || !isLogLvlDebugOrBelow) {
+            b.connectionCid.visibility = View.GONE
+        } else {
+            b.connectionCid.text = cid
+            b.connectionCid.visibility = View.VISIBLE
+        }
+    }
+
+    private fun updateConnDuration() {
+        io {
+            val currentInfo = info
+            val hasCid = currentInfo != null && VpnController.hasCid(currentInfo.connId, currentInfo.uid)
+            uiCtx {
+                b.bsConnConnDuration.text = if (hasCid) {
+                    getString(
+                        R.string.two_argument_space,
+                        getString(R.string.lbl_active),
+                        getString(R.string.symbol_green_circle)
+                    )
+                } else {
+                    connDurationText()
+                }
+            }
+        }
+    }
+
+    private fun connDurationText(): String {
+        val duration = UIUtils.getDurationInHumanReadableFormat(requireContext(), info?.duration ?: 0)
+        if (duration.isEmpty()) {
+            return getString(
+                R.string.two_argument_space,
+                getString(R.string.symbol_hyphen),
+                getString(R.string.symbol_clock)
+            )
+        }
+        return getString(
+            R.string.two_argument_space,
+            duration,
+            getString(R.string.symbol_clock)
+        )
+    }
+
+    private fun updateConnTypeText() {
+        val meter = ConnectionTracker.ConnType.get(info?.connType).isMetered()
+        b.bsConnConnType.text = getString(
+            R.string.two_argument_space,
+            getString(if (meter) R.string.ada_app_metered else R.string.ada_app_unmetered),
+            getString(if (meter) R.string.symbol_currency else R.string.symbol_global)
+        )
+    }
+
+    private fun updateConnBytes() {
         // keep the technical details section collapsed; content is populated
         // and revealed via the section header toggle
-        val downloadBytes =
-            getString(
-                R.string.symbol_download,
-                Utilities.humanReadableByteCount(info?.downloadBytes ?: 0L, true)
-            )
-        val uploadBytes =
+        b.bsConnConnUpload.text =
             getString(
                 R.string.symbol_upload,
                 Utilities.humanReadableByteCount(info?.uploadBytes ?: 0L, true)
             )
-
-        b.bsConnConnUpload.text = uploadBytes
-        b.bsConnConnDownload.text = downloadBytes
+        b.bsConnConnDownload.text =
+            getString(
+                R.string.symbol_download,
+                Utilities.humanReadableByteCount(info?.downloadBytes ?: 0L, true)
+            )
     }
 
     private fun lightenUpChip() {
