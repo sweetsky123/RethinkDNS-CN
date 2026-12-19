@@ -131,7 +131,7 @@ class GoReportingHandler private constructor(private val scope: CoroutineScope, 
         // Return a GoMemLogConsumer that will drain the shared-memory buffer Go points us at.
         // Go will call drain(fd, start, end) on the returned consumer each time new data
         // is available, and onClose() when the writer is done.
-        return GoMemLogConsumer.getInstance(ctx, scope, fda, fdb, size.toInt())
+        return GoMemLogConsumer.getInstance(ctx, scope, size.toInt())
     }
 
     private fun showNwEngineNotification(msg: String) {

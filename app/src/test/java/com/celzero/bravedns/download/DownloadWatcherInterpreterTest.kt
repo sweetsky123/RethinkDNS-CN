@@ -35,7 +35,7 @@ class DownloadWatcherInterpreterTest {
     fun testClassify_successful() {
         assertEquals(
             DownloadWatcher.Interpreter.SUCCESS,
-            DownloadWatcher.Interpreter.classify(DownloadManager.STATUS_SUCCESSFUL, 0)
+            DownloadWatcher.Interpreter.classify(DownloadManager.STATUS_SUCCESSFUL)
         )
     }
 
@@ -43,7 +43,7 @@ class DownloadWatcherInterpreterTest {
     fun testClassify_failed() {
         assertEquals(
             DownloadWatcher.Interpreter.FAILURE,
-            DownloadWatcher.Interpreter.classify(DownloadManager.STATUS_FAILED, 0)
+            DownloadWatcher.Interpreter.classify(DownloadManager.STATUS_FAILED)
         )
     }
 
@@ -59,7 +59,7 @@ class DownloadWatcherInterpreterTest {
             assertEquals(
                 "status $status should be CONTINUE",
                 DownloadWatcher.Interpreter.CONTINUE,
-                DownloadWatcher.Interpreter.classify(status, 0)
+                DownloadWatcher.Interpreter.classify(status)
             )
         }
     }
@@ -72,7 +72,7 @@ class DownloadWatcherInterpreterTest {
             assertEquals(
                 "unknown status $status should be FAILURE",
                 DownloadWatcher.Interpreter.FAILURE,
-                DownloadWatcher.Interpreter.classify(status, 0)
+                DownloadWatcher.Interpreter.classify(status)
             )
         }
     }

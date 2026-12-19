@@ -136,7 +136,7 @@ class PurchaseConflictBottomSheet : BaseBottomSheetDialogFragment() {
         val sku = args.getString(ARG_SKU, "")
 
         applyContent(operation, endpoint, serverMsg)
-        setupButtons(operation, accountId, purchaseToken, sku)
+        setupButtons(accountId, purchaseToken, sku)
     }
 
     override fun onDestroyView() {
@@ -169,7 +169,6 @@ class PurchaseConflictBottomSheet : BaseBottomSheetDialogFragment() {
     }
 
     private fun setupButtons(
-        operation: ServerApiError.Operation,
         accountId: String,
         purchaseToken: String,
         sku: String

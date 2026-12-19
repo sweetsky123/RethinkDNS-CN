@@ -40,7 +40,7 @@ data class LogActivityWindow(
 
         fun presetDurations(): LongArray = PRESETS_MS.copyOf()
 
-        fun defaultPresetIndex(): Int = 0
+        const val DEFAULT_PRESET_INDEX = 0
 
         /**
          * Window for preset [presetIndex] ending at the ten-minute boundary at or

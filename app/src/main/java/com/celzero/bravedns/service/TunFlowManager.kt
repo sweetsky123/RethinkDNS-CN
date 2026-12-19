@@ -323,7 +323,7 @@ object TunFlowManager : KoinComponent {
     suspend fun handleFlow(
         ctx: FlowContext,
         protocol: Int,
-        _uid: Int,
+        recvdUid: Int,
         cid: String,
         src: String?,
         dst: String?,
@@ -333,7 +333,7 @@ object TunFlowManager : KoinComponent {
         blocklists: String?,
         isAlg: Boolean
     ): Mark {
-        logd("flow: cid: $cid, $_uid, $src, $dst, $realIps, $d, $probableDomains, $blocklists, $isAlg")
+        logd("flow: cid: $cid, $recvdUid, $src, $dst, $realIps, $d, $probableDomains, $blocklists, $isAlg")
         if (cid.isEmpty()) {
             Logger.e(LOG_TAG_VPN, "flow: empty cid received from go, src: $src, dst: $dst")
         }
@@ -361,7 +361,7 @@ object TunFlowManager : KoinComponent {
             }
         var uid = getUid(
             ctx,
-            _uid,
+            recvdUid,
             protocol,
             srcIp,
             srcPort,

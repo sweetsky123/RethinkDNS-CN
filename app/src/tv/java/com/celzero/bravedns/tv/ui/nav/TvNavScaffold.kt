@@ -243,7 +243,7 @@ fun TvNavScaffold(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}
                             ),
                         ) { backStackEntry ->
                             val uid = backStackEntry.arguments?.getInt("uid") ?: -1
-                            AppDetailScreen(uid = uid, navController = navController)
+                            AppDetailScreen(uid = uid)
                         }
                         composable(TvDestination.Proxy.route) { ProxyScreen(navController) }
                         composable(
@@ -266,7 +266,7 @@ fun TvNavScaffold(pendingRoute: String? = null, onRouteConsumed: () -> Unit = {}
                             ),
                         ) { backStackEntry ->
                             val id = backStackEntry.arguments?.getInt("id") ?: -1
-                            WgIncludeAppsScreen(configId = id, navController = navController)
+                            WgIncludeAppsScreen(configId = id)
                         }
                         composable("proxy/socks5") { ProxyEditorScreen(kind = ProxyEditorKind.SOCKS5) }
                         composable("proxy/http") { ProxyEditorScreen(kind = ProxyEditorKind.HTTP) }

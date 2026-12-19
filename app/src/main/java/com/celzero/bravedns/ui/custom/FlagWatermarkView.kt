@@ -219,7 +219,7 @@ class FlagWatermarkView @JvmOverloads constructor(
         if (layoutDirection == LAYOUT_DIRECTION_RTL) 0f else w
 
     /** Direction (unit) pointing from the end edge into the view. */
-    private fun inwardDir(w: Float): Float =
+    private fun inwardDir(): Float =
         if (layoutDirection == LAYOUT_DIRECTION_RTL) 1f else -1f
 
     /**
@@ -231,8 +231,8 @@ class FlagWatermarkView @JvmOverloads constructor(
      */
     private fun flagCenter(w: Float, h: Float): Pair<Float, Float> {
         val anchor = cornerX(w)
-        val dir = inwardDir(w)
-        val size = flagSize(w, h)
+        val dir = inwardDir()
+        val size = flagSize(h)
         if (spread) {
             val bleed = size * SPREAD_END_BLEED_FRACTION
             val cx = anchor + dir * (size / 2f - bleed)
@@ -246,13 +246,13 @@ class FlagWatermarkView @JvmOverloads constructor(
     }
 
     /** Content size: full view height in spread mode, capped otherwise. */
-    private fun flagSize(w: Float, h: Float): Float =
+    private fun flagSize(h: Float): Float =
         if (spread) h
         else min(preferredContentSize * CARD_CONTENT_SCALE, h * 0.92f)
 
     private fun buildMask(w: Float, h: Float): Shader {
         val (cx, cy) = flagCenter(w, h)
-        val size = flagSize(w, h)
+        val size = flagSize(h)
         // Hold most of the tint across the glyph and dissolve past it, so the
         // wash still reads at full strength where the card edge cuts it off.
         val radius = if (spread) size * 1.1f else size * CARD_MASK_RADIUS_FACTOR
@@ -274,7 +274,7 @@ class FlagWatermarkView @JvmOverloads constructor(
     private fun drawFlag(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val size = flagSize(w, h)
+        val size = flagSize(h)
         val (cx, cy) = flagCenter(w, h)
 
         // Content square centred on the wash centre in both modes; the

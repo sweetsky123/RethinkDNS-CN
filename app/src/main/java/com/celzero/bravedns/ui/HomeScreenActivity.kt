@@ -92,7 +92,7 @@ import com.celzero.bravedns.util.Themes.Companion.getCurrentTheme
 import com.celzero.bravedns.util.UIUtils.openUrl
 import com.celzero.bravedns.util.Utilities
 import com.celzero.bravedns.util.Utilities.getRandomString
-import com.celzero.bravedns.util.Utilities.isAtleastO_MR1
+import com.celzero.bravedns.util.Utilities.isAtleastOMr1
 import com.celzero.bravedns.util.Utilities.isAtleastQ
 import com.celzero.bravedns.util.Utilities.isPlayStoreFlavour
 import com.celzero.bravedns.util.Utilities.isWebsiteFlavour
@@ -153,7 +153,7 @@ class HomeScreenActivity : BaseActivity(R.layout.activity_home_screen) {
         theme.applyStyle(getCurrentTheme(isDarkThemeOn(), persistentState.theme), true)
         super.onCreate(savedInstanceState)
 
-        if (isAtleastO_MR1()) {
+        if (isAtleastOMr1()) {
             Logger.vv(LOG_TAG_UI, "Setting up window insets for Android 27+")
             val navView = findViewById<View>(R.id.nav_view)
             ViewCompat.setOnApplyWindowInsetsListener(navView) { view, insets ->

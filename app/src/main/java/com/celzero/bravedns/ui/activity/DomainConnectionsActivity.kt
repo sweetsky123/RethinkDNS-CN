@@ -141,7 +141,7 @@ class DomainConnectionsActivity : BaseActivity(R.layout.activity_domain_connecti
                 ?: DomainConnectionsViewModel.TimeCategory.ONE_HOUR
         setSubTitle(timeCategory)
         viewModel.timeCategoryChanged(timeCategory)
-        setRecyclerView(timeCategory)
+        setRecyclerView()
     }
 
     private fun setSubTitle(timeCategory: DomainConnectionsViewModel.TimeCategory) {
@@ -176,7 +176,7 @@ class DomainConnectionsActivity : BaseActivity(R.layout.activity_domain_connecti
             }
     }
 
-    private fun setRecyclerView(timeCategory: DomainConnectionsViewModel.TimeCategory) {
+    private fun setRecyclerView() {
         if (type == InputType.BLOCKLIST) {
             // blocklist drill-down uses a dedicated expandable list (apps ->
             // domains) instead of the shared paged adapter

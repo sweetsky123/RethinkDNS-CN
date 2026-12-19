@@ -139,7 +139,6 @@ object SsidPermissionManager {
      */
     fun handlePermissionResult(
         requestCode: Int,
-        permissions: Array<out String>,
         grantResults: IntArray,
         callback: PermissionCallback
     ) {

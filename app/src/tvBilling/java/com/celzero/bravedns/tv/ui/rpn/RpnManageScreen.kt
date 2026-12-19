@@ -152,7 +152,7 @@ fun RpnManageScreen(navController: NavController) {
                             else context.getString(R.string.manage_sub_revoking),
                         )
                         append("\n")
-                        append(stepLabel(context, state.step))
+                        append(stepLabel(state.step))
                         append("\n")
                         append(context.getString(R.string.progress_do_not_close))
                     }
@@ -462,7 +462,7 @@ private fun manageOnPlay(context: Context) {
     }
 }
 
-private fun stepLabel(ctx: Context, step: ManagePurchaseViewModel.Step): String = when (step) {
+private fun stepLabel(step: ManagePurchaseViewModel.Step): String = when (step) {
     ManagePurchaseViewModel.Step.VALIDATING -> "Validating current subscription…"
     ManagePurchaseViewModel.Step.CONTACTING_SERVER -> "Contacting the Rethink server…"
     ManagePurchaseViewModel.Step.UPDATING_LOCAL -> "Updating local state…"

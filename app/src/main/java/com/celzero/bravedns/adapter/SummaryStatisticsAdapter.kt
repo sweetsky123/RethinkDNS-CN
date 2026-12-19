@@ -229,8 +229,8 @@ class SummaryStatisticsAdapter(
             // previously bound item can never survive into this bind
             itemBinding.ssIcon.setImageDrawable(null)
             resolveAppIdentity(appConnection, seq)
-            setName(appConnection, seq)
-            setIcon(appConnection, seq)
+            setName(appConnection)
+            setIcon(appConnection)
             showDataUsage(appConnection)
             setProgress(appConnection)
             setConnectionCount(appConnection)
@@ -266,8 +266,8 @@ class SummaryStatisticsAdapter(
                     appNameByUid[uid] = appInfo?.appName
                     appIconByUid[uid] = icon
                     // identity is now cached; re-run the synchronous appliers
-                    setName(appConnection, seq)
-                    setIcon(appConnection, seq)
+                    setName(appConnection)
+                    setIcon(appConnection)
                 }
             }
         }
@@ -305,7 +305,7 @@ class SummaryStatisticsAdapter(
             itemBinding.ssCount.text = appConnection.count.toString()
         }
 
-        private fun setIcon(appConnection: AppConnection, seq: Long) {
+        private fun setIcon(appConnection: AppConnection) {
 
             when (type) {
                 SummaryStatisticsType.TOP_ACTIVE_CONNS,
@@ -373,7 +373,7 @@ class SummaryStatisticsAdapter(
             }
         }
 
-        private fun setName(appConnection: AppConnection, seq: Long) {
+        private fun setName(appConnection: AppConnection) {
             when (type) {
                 SummaryStatisticsType.TOP_ACTIVE_CONNS,
                 SummaryStatisticsType.MOST_CONNECTED_APPS,

@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
@@ -107,7 +106,7 @@ private enum class BulkAction { INCLUDE_ALL, REMOVE_ALL }
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun WgIncludeAppsScreen(configId: Int, navController: NavController? = null) {
+fun WgIncludeAppsScreen(configId: Int) {
     val appInfoRepository = koinInject<AppInfoRepository>()
     val scope = rememberCoroutineScope()
 
