@@ -37,6 +37,7 @@ import com.celzero.bravedns.util.Themes
 import com.celzero.bravedns.util.UIUtils
 import com.celzero.bravedns.util.Utilities
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -408,27 +409,30 @@ class RpnRemoteServiceBottomSheet : BaseBottomSheetDialogFragment() {
             Mode.HTTP to b.rmtModeHttp,
             Mode.BOTH to b.rmtModeBoth,
         ).forEach { (m, card) ->
-            val on = m == mode
-            card.strokeWidth = if (on) dpToPx(1) else 0
-            card.strokeColor = resolveAttrColor(R.attr.accentGood)
-            card.setCardBackgroundColor(
-                if (on) resolveAttrColor(R.attr.chipBgColorPositive) else unselectedCardBg!!
-            )
-            val icon = when (m) {
-                Mode.SOCKS5 -> b.rmtModeSocks5Icon
-                Mode.HTTP -> b.rmtModeHttpIcon
-                Mode.BOTH -> b.rmtModeBothIcon
-            }
-            val label = when (m) {
-                Mode.SOCKS5 -> b.rmtModeSocks5Label
-                Mode.HTTP -> b.rmtModeHttpLabel
-                Mode.BOTH -> b.rmtModeBothLabel
-            }
-            icon.setColorFilter(resolveAttrColor(if (on) R.attr.accentGood else R.attr.primaryLightColorText))
-            icon.alpha = if (on) 1f else 0.6f
-            label.setTextColor(resolveAttrColor(if (on) R.attr.accentGood else R.attr.primaryLightColorText))
+            renderModeCard(m, card, m == mode)
         }
         b.rmtModeCaption.text = getString(mode.captionRes)
+    }
+
+    private fun renderModeCard(m: Mode, card: MaterialCardView, on: Boolean) {
+        card.strokeWidth = if (on) dpToPx(1) else 0
+        card.strokeColor = resolveAttrColor(R.attr.accentGood)
+        card.setCardBackgroundColor(
+            if (on) resolveAttrColor(R.attr.chipBgColorPositive) else unselectedCardBg!!
+        )
+        val icon = when (m) {
+            Mode.SOCKS5 -> b.rmtModeSocks5Icon
+            Mode.HTTP -> b.rmtModeHttpIcon
+            Mode.BOTH -> b.rmtModeBothIcon
+        }
+        val label = when (m) {
+            Mode.SOCKS5 -> b.rmtModeSocks5Label
+            Mode.HTTP -> b.rmtModeHttpLabel
+            Mode.BOTH -> b.rmtModeBothLabel
+        }
+        icon.setColorFilter(resolveAttrColor(if (on) R.attr.accentGood else R.attr.primaryLightColorText))
+        icon.alpha = if (on) 1f else 0.6f
+        label.setTextColor(resolveAttrColor(if (on) R.attr.accentGood else R.attr.primaryLightColorText))
     }
 
     private fun renderEndpoint(type: GoVpnAdapter.RemoteServiceType) {
