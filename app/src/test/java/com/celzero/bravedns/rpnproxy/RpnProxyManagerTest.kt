@@ -262,7 +262,7 @@ class RpnProxyManagerTest : KoinTest {
     }
 
     @Test
-    fun `deactivateRpn normal deactivation clears server meta`() {
+    fun `deactivateRpn normal deactivation clears server meta`() = runTest {
         every { mockPersistentState.rpnState } returns RpnProxyManager.RpnState.ENABLED.id
 
         RpnProxyManager.deactivateRpn("manual deactivation")
