@@ -1995,7 +1995,7 @@ class GoVpnAdapter : KoinComponent {
     }
 
     suspend fun closeTun() {
-        remoteServices.clear()
+        remoteServices?.clear()
         try {
             if (tunnel.isConnected) {
                 // this is not the only place where tunnel is disconnected
