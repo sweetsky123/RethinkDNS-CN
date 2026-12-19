@@ -158,13 +158,15 @@ class BackupHelper {
             try {
                 zis = ZipInputStream(BufferedInputStream(inputStream))
                 var ze: ZipEntry? = zis.nextEntry
+                val destinationDir = File(path)
                 while (ze != null) {
                     val filename: String = ze.name
+                    val outFile = File(destinationDir, filename)
 
-                    // the zip entry must stay within the destination directory:
-                    // skip entries with parent-directory parts or with a root
-                    if (filename.isNullOrEmpty() || filename.contains("..") ||
-                        filename.substring(0, 1) == "/" || filename.substring(0, 1) == "\\"
+                    // verify that the output path of the archive entry stays within the
+                    // destination directory; skip the entry otherwise
+                    if (filename.isNullOrEmpty() ||
+                        !outFile.canonicalPath.startsWith(destinationDir.canonicalPath + File.separator)
                     ) {
                         Logger.w(Logger.LOG_TAG_BACKUP_RESTORE, "skipping unsafe zip entry: $filename")
                         zis.closeEntry()
@@ -175,7 +177,7 @@ class BackupHelper {
                     val baos = ByteArrayOutputStream()
                     val buffer = ByteArray(1024)
                     var count: Int
-                    val fout = FileOutputStream(path + File.separator + filename)
+                    val fout = FileOutputStream(outFile)
 
                     // reading and writing
                     while (zis.read(buffer).also { r -> count = r } != -1) {
