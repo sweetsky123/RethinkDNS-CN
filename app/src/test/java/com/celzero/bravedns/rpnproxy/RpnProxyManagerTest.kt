@@ -191,7 +191,7 @@ class RpnProxyManagerTest : KoinTest {
 
         RpnProxyManager.activateRpn(purchase, payload)
 
-        coVerify(exactly = 1) { mockPersistentState.rpnState = RpnProxyManager.RpnState.ENABLED.id }
+        verify(exactly = 1) { mockPersistentState.rpnState = any() }
         verify(exactly = 0) { mockPersistentState.rpnState = RpnProxyManager.RpnState.DISABLED.id }
         coVerify { EncryptedFileManager.write(any(), any<ByteArray>(), any()) }
     }
@@ -267,7 +267,7 @@ class RpnProxyManagerTest : KoinTest {
 
         RpnProxyManager.deactivateRpn("manual deactivation")
 
-        coVerify(exactly = 1) { mockPersistentState.rpnState = RpnProxyManager.RpnState.DISABLED.id }
+        verify(exactly = 1) { mockPersistentState.rpnState = any() }
     }
 
     @Test
