@@ -33,9 +33,9 @@ class PricesAdapter : RecyclerView.Adapter<PricesAdapter.PriceViewHolder>() {
         private val details: TextView = itemView.findViewById(android.R.id.text2)
 
         fun bind(price: Price) {
-            Logger.i("StripeApi","Price: $price, title: ${price.id}, details: ${price.unit_amount}, ${price.currency}, ${price.product}")
+            Logger.i("StripeApi","Price: $price, title: ${price.id}, details: ${price.unitAmount}, ${price.currency}, ${price.product}")
             title.text = "Product: ${price.product}"
-            details.text = "Price: ${price.unit_amount / 100.0} ${price.currency.uppercase()}"
+            details.text = "Price: ${price.unitAmount / 100.0} ${price.currency.uppercase()}"
         }
     }
 }

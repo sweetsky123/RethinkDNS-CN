@@ -12,7 +12,7 @@ import retrofit2.http.Query
 
 data class Price(
     val id: String,
-    val unit_amount: Long,
+    @SerializedName("unit_amount") val unitAmount: Long,
     val currency: String,
     val product: String
 )
@@ -37,7 +37,7 @@ data class PaymentIntentRequest(
 
 data class PaymentIntentResponse(
     val id: String,
-    val client_secret: String,
+    @SerializedName("client_secret") val clientSecret: String,
     val amount: Long,
     val currency: String
 )
