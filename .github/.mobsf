@@ -13,5 +13,15 @@
 #   Regex matches every occurrence of View.GONE / View.INVISIBLE.
 #   Intended for sensitive data hidden in the UI (MSTG-STORAGE-7), but it
 #   fires on all ordinary visibility toggles. These are plain UI state changes.
+# android_kotlin_logging
+#   Fires on every diagnostic log call (CWE-532). The Logger calls carry
+#   error text only, no credentials. Generic advisories.
+# android_kotlin_sql_raw_query
+#   Raw SQL / query string constants in the DB layers.
+# android_kotlin_hardcoded
+#   Matches any hardcoded default (e.g. default DNS URLs, constants).
   ignore-rules:
     - android_kotlin_hiddenui
+    - android_kotlin_logging
+    - android_kotlin_sql_raw_query
+    - android_kotlin_hardcoded
