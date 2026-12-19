@@ -14,6 +14,9 @@ on:
   # `upstream-sync`) without changing the regular trigger surface.
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-tv:
     runs-on: ubuntu-latest

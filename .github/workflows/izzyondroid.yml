@@ -9,12 +9,14 @@ on:
   # workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     name: IzzyOnDroid
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # for softprops/action-gh-release
 
     env:
       IZZY_BUILD_VARIANT: "assembleFdroidFullRelease"

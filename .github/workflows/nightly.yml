@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: '53 21 27 * *' # on 27 every month
 
+permissions:
+  contents: read
+
 jobs:
   evaluateChanges:
     name: 🔋 Evaluate changes
