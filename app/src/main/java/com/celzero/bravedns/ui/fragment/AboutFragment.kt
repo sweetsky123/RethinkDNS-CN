@@ -904,69 +904,17 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener, K
             appendLine(goStackTrace.ifBlank { ctx.getString(R.string.lbl_not_available_short) })
         }
 
-        fun makeTabButton(text: String): android.widget.Button {
-            return android.widget.Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
-                this.text = text
-                textSize = 12f
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                isAllCaps = false
-            }
-        }
 
-        // use recycler as using textview with large stack traces causes OOM and ANR issues
-        fun makeLineRecyclerView(content: String): androidx.recyclerview.widget.RecyclerView {
-            val lines = content.ifBlank { ctx.getString(R.string.lbl_not_available_short) }
-                .split('\n')
-            return androidx.recyclerview.widget.RecyclerView(ctx).apply {
-                layoutManager = androidx.recyclerview.widget.LinearLayoutManager(ctx)
-                setHasFixedSize(false)
-                adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<
-                        androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
 
-                    override fun getItemCount() = lines.size
+        val jvmRv = makeLineRecyclerView(ctx, pad, jvmStackTrace)
+        val goRv     = makeLineRecyclerView(ctx, pad, goStackTrace)
 
-                    override fun onCreateViewHolder(
-                        parent: android.view.ViewGroup,
-                        viewType: Int
-                    ): androidx.recyclerview.widget.RecyclerView.ViewHolder {
-                        val tv = android.widget.TextView(ctx).apply {
-                            setPadding(pad, 1, pad, 1)
-                            typeface = android.graphics.Typeface.MONOSPACE
-                            textSize = 11.5f
-                            // deliberately not selectable — avoids ActionMode/touch conflicts
-                            isFocusable = false
-                        }
-                        return object : androidx.recyclerview.widget.RecyclerView.ViewHolder(tv) {}
-                    }
+        val tabJvm = makeTabButton(ctx, "JVM Stack")
+        val tabGo     = makeTabButton(ctx, "Go Stack")
 
-                    override fun onBindViewHolder(
-                        holder: androidx.recyclerview.widget.RecyclerView.ViewHolder,
-                        position: Int
-                    ) {
-                        (holder.itemView as android.widget.TextView).text = lines[position]
-                    }
-                }
-            }
-        }
 
-        val jvmRv = makeLineRecyclerView(jvmStackTrace)
-        val goRv     = makeLineRecyclerView(goStackTrace)
-
-        val tabJvm = makeTabButton("JVM Stack")
-        val tabGo     = makeTabButton("Go Stack")
-
-        fun selectTab(showJvm: Boolean) {
-            jvmRv.visibility = if (showJvm)  View.VISIBLE else View.GONE
-            goRv.visibility     = if (!showJvm) View.VISIBLE else View.GONE
-            tabJvm.alpha = if (showJvm)  1f else 0.45f
-            tabGo.alpha     = if (!showJvm) 1f else 0.45f
-            if (showJvm) jvmRv.scrollToPosition(0)
-            else            goRv.scrollToPosition(0)
-        }
-
-        tabJvm.setOnClickListener { selectTab(true) }
-        tabGo.setOnClickListener     { selectTab(false) }
+        tabJvm.setOnClickListener { selectStackTab(true, jvmRv, goRv, tabJvm, tabGo) }
+        tabGo.setOnClickListener     { selectStackTab(false, jvmRv, goRv, tabJvm, tabGo) }
 
         val tabRow = android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
@@ -984,7 +932,7 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener, K
         }
 
         // Start on JVM Stack tab
-        selectTab(true)
+        selectStackTab(true, jvmRv, goRv, tabJvm, tabGo)
 
         val dialog = MaterialAlertDialogBuilder(ctx, R.style.App_Dialog_NoDim)
             .setTitle("Stacktrace")
@@ -1009,6 +957,65 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener, K
         }
 
         dialog.show()
+    }
+
+    private fun makeTabButton(ctx: android.content.Context, text: String): android.widget.Button {
+        return android.widget.Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+            this.text = text
+            textSize = 12f
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            isAllCaps = false
+        }
+    }
+
+    private fun makeLineRecyclerView(ctx: android.content.Context, pad: Int, content: String): androidx.recyclerview.widget.RecyclerView {
+        val lines = content.ifBlank { ctx.getString(R.string.lbl_not_available_short) }
+            .split('\n')
+        return androidx.recyclerview.widget.RecyclerView(ctx).apply {
+            layoutManager = androidx.recyclerview.widget.LinearLayoutManager(ctx)
+            setHasFixedSize(false)
+            adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<
+                    androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+
+                override fun getItemCount() = lines.size
+
+                override fun onCreateViewHolder(
+                    parent: android.view.ViewGroup,
+                    viewType: Int
+                ): androidx.recyclerview.widget.RecyclerView.ViewHolder {
+                    val tv = android.widget.TextView(ctx).apply {
+                        setPadding(pad, 1, pad, 1)
+                        typeface = android.graphics.Typeface.MONOSPACE
+                        textSize = 11.5f
+                        // deliberately not selectable — avoids ActionMode/touch conflicts
+                        isFocusable = false
+                    }
+                    return object : androidx.recyclerview.widget.RecyclerView.ViewHolder(tv) {}
+                }
+
+                override fun onBindViewHolder(
+                    holder: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+                    position: Int
+                ) {
+                    (holder.itemView as android.widget.TextView).text = lines[position]
+                }
+            }
+        }
+    }
+
+    private fun selectStackTab(
+        showJvm: Boolean,
+        jvmRv: androidx.recyclerview.widget.RecyclerView,
+        goRv: androidx.recyclerview.widget.RecyclerView,
+        tabJvm: android.widget.Button,
+        tabGo: android.widget.Button
+    ) {
+        jvmRv.visibility = if (showJvm) View.VISIBLE else View.GONE
+        goRv.visibility = if (!showJvm) View.VISIBLE else View.GONE
+        tabJvm.alpha = if (showJvm) 1f else 0.45f
+        tabGo.alpha = if (!showJvm) 1f else 0.45f
+        if (showJvm) jvmRv.scrollToPosition(0) else goRv.scrollToPosition(0)
     }
 
     private fun openEventLogs() {
