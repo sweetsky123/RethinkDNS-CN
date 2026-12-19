@@ -154,22 +154,9 @@ fun RpnOrderHistoryScreen() {
 private fun OrderCard(order: ServerOrderEntry) {
     val context = LocalContext.current
     val isSub = order.isSubscription
-    val stateLine = when {
-        isSub -> order.subscriptionState?.removePrefix("SUBSCRIPTION_STATE_")
-            ?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "—"
-        order.purchaseState == ServerOrderEntry.PURCHASE_STATE_PENDING -> "Pending"
-        order.purchaseState == ServerOrderEntry.PURCHASE_STATE_CANCELLED -> "Cancelled"
-        else -> "Purchased"
-    }
-    val purchaseTs = if (isSub) order.startTimeMs else order.purchaseTimeMs
+    val stateLine = orderStateLine(order, isSub)
     val fmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
-    val dateLine = buildString {
-        if (purchaseTs > 0) append("Started ${fmt.format(Date(purchaseTs))}")
-        if (isSub && order.expiryTimeMs > 0) {
-            append(if (isEmpty()) "Expires " else " · Expires ")
-            append(fmt.format(Date(order.expiryTimeMs)))
-        }
-    }
+    val dateLine = orderDateLine(order, isSub, fmt)
 
     Surface(
         onClick = {
@@ -231,6 +218,27 @@ private fun OrderCard(order: ServerOrderEntry) {
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+private fun orderStateLine(order: ServerOrderEntry, isSub: Boolean): String {
+    return when {
+        isSub -> order.subscriptionState?.removePrefix("SUBSCRIPTION_STATE_")
+            ?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "—"
+        order.purchaseState == ServerOrderEntry.PURCHASE_STATE_PENDING -> "Pending"
+        order.purchaseState == ServerOrderEntry.PURCHASE_STATE_CANCELLED -> "Cancelled"
+        else -> "Purchased"
+    }
+}
+
+private fun orderDateLine(order: ServerOrderEntry, isSub: Boolean, fmt: SimpleDateFormat): String {
+    val purchaseTs = if (isSub) order.startTimeMs else order.purchaseTimeMs
+    return buildString {
+        if (purchaseTs > 0) append("Started ${fmt.format(Date(purchaseTs))}")
+        if (isSub && order.expiryTimeMs > 0) {
+            append(if (isEmpty()) "Expires " else " · Expires ")
+            append(fmt.format(Date(order.expiryTimeMs)))
         }
     }
 }
