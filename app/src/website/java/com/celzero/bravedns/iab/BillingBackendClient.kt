@@ -898,7 +898,6 @@ class BillingBackendClient(
         response: Response<JsonObject?>,
         httpCode: Int,
         errorBody: String?,
-        attemptIndex: Int,
         caller: String,
         handle: ApiHandle
     ): Pair<Boolean, String> {
@@ -977,7 +976,7 @@ class BillingBackendClient(
                     lastFailureMsg = "Server error: $httpCode"
                     Logger.w(LOG_IAB, "$TAG $caller [${handle.envLabel}]: attempt ${attemptIndex + 1} server error $httpCode, will retry; $errorBody")
                 } else {
-                    return parseAckResponse(response, httpCode, errorBody, attemptIndex, caller, handle)
+                    return parseAckResponse(response, httpCode, errorBody, caller, handle)
                 }
             } catch (e: UnknownHostException) {
                 lastFailureMsg = "No internet: ${e.message}"
