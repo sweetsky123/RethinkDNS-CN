@@ -1330,53 +1330,55 @@ class TunnelSettingsActivity : BaseActivity(R.layout.activity_tunnel_settings) {
             var proxiesRemoved = false
             for (check in checks) {
                 if (!check.hasConflict) continue
-                when (check.type) {
-                    CheckType.SYSTEM_DNS -> {
-                        appConfig.enableRethinkDnsPlus()
-                    }
-                    CheckType.BOOTSTRAP_DNS -> {
-                        // set alidns as the bootstrap dns
-                        persistentState.defaultDnsUrl = Constants.DEFAULT_DNS_LIST[1].url
-                    }
-                    CheckType.DNS_PROXY -> {
-                        appConfig.enableRethinkDnsPlus()
-                    }
-                    CheckType.ORBOT -> {
-                        if (!proxiesRemoved) {
-                            appConfig.removeAllProxies()
-                            proxiesRemoved = true
-                        }
-                    }
-                    CheckType.HTTP_PROXY -> {
-                        if (!proxiesRemoved) {
-                            val pt = AppConfig.ProxyType.valueOf(appConfig.getProxyType())
-                            val pp = AppConfig.ProxyProvider.valueOf(appConfig.getProxyProvider())
-                            appConfig.removeProxy(pt, pp)
-                            proxiesRemoved = true
-                        }
-                    }
-                    CheckType.SOCKS5 -> {
-                        // custom socks5 is independent of the provider slot, turn off only it
-                        appConfig.removeProxy(AppConfig.ProxyType.SOCKS5, AppConfig.ProxyProvider.CUSTOM)
-                    }
-                    CheckType.ANTI_CENSORSHIP -> {
-                        // Set anti-censorship to the lockdown-compatible "hybrid" state:
-                        // TCP_PROXY (hybrid) dial strategy with RETRY_NEVER retry strategy.
-                        // This keeps anti-censorship functional while remaining compatible
-                        // with proxy lockdown (see collectLockdownChecks compatibility rule).
-                        persistentState.dialStrategy = AntiCensorshipActivity.DialStrategies.TCP_PROXY.mode
-                        persistentState.retryStrategy = AntiCensorshipActivity.RetryStrategies.RETRY_NEVER.mode
-                        persistentState.autoProxyEnabled = true
-                    }
-                    CheckType.NO_PROXY -> {
-                        // No automatic fix; user must enable a proxy
-                    }
-                    CheckType.RETHINK_BYPASS -> {
-                        persistentState.routeRethinkInRethink = false
-                    }
-                }
+                proxiesRemoved = applyConflictFix(check, proxiesRemoved)
             }
         }
+    }
+
+    private fun applyConflictFix(check: LockdownCheckItem, proxiesRemoved: Boolean): Boolean {
+        when (check.type) {
+            CheckType.SYSTEM_DNS, CheckType.DNS_PROXY -> {
+                appConfig.enableRethinkDnsPlus()
+            }
+            CheckType.BOOTSTRAP_DNS -> {
+                // set alidns as the bootstrap dns
+                persistentState.defaultDnsUrl = Constants.DEFAULT_DNS_LIST[1].url
+            }
+            CheckType.ORBOT -> {
+                if (!proxiesRemoved) {
+                    appConfig.removeAllProxies()
+                    return true
+                }
+            }
+            CheckType.HTTP_PROXY -> {
+                if (!proxiesRemoved) {
+                    val pt = AppConfig.ProxyType.valueOf(appConfig.getProxyType())
+                    val pp = AppConfig.ProxyProvider.valueOf(appConfig.getProxyProvider())
+                    appConfig.removeProxy(pt, pp)
+                    return true
+                }
+            }
+            CheckType.SOCKS5 -> {
+                // custom socks5 is independent of the provider slot, turn off only it
+                appConfig.removeProxy(AppConfig.ProxyType.SOCKS5, AppConfig.ProxyProvider.CUSTOM)
+            }
+            CheckType.ANTI_CENSORSHIP -> {
+                // Set anti-censorship to the lockdown-compatible "hybrid" state:
+                // TCP_PROXY (hybrid) dial strategy with RETRY_NEVER retry strategy.
+                // This keeps anti-censorship functional while remaining compatible
+                // with proxy lockdown (see collectLockdownChecks compatibility rule).
+                persistentState.dialStrategy = AntiCensorshipActivity.DialStrategies.TCP_PROXY.mode
+                persistentState.retryStrategy = AntiCensorshipActivity.RetryStrategies.RETRY_NEVER.mode
+                persistentState.autoProxyEnabled = true
+            }
+            CheckType.NO_PROXY -> {
+                // No automatic fix; user must enable a proxy
+            }
+            CheckType.RETHINK_BYPASS -> {
+                persistentState.routeRethinkInRethink = false
+            }
+        }
+        return proxiesRemoved
     }
 
     private fun createChipBackground(color: Int): GradientDrawable {
