@@ -96,9 +96,9 @@ class GoReportingHandler private constructor(private val scope: CoroutineScope, 
                 val file = EnhancedBugReport.writeGoCrashToFile(ctx, token, msg)
                 // report immediately; mark the tombstone as reported so the startup pass
                 // does not send the same crash a second time
-                if (!isFdroidFlavour() && persistentState.firebaseErrorReportingEnabled &&
-                    file != null && CrashReporter.recordGoCrash(msg)
-                ) {
+                val canReportCrash = !isFdroidFlavour() &&
+                    persistentState.firebaseErrorReportingEnabled && file != null
+                if (canReportCrash && CrashReporter.recordGoCrash(msg)) {
                     persistentState.lastReportedTombstoneFile = file.name
                 }
             } else if (l.user()) {

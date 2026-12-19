@@ -94,6 +94,52 @@ object WireguardManager : KoinComponent {
         }
     }
 
+    private suspend fun loadMapping(it: WgConfigFilesImmutable) {
+        val path = it.configPath
+        // Convert any remaining encrypted files (e.g., after a downgrade/upgrade cycle)
+        // to plaintext before parsing. Missing or undecryptable files are marked inactive.
+        if (!ensurePlaintextConfigFile(path)) {
+            Logger.w(LOG_TAG_PROXY, "wg config missing or undecryptable: $path")
+            if (it.isActive) {
+                val inactive = it.copy(isActive = false, oneWireGuard = false)
+                mappings.remove(it)
+                mappings.add(inactive)
+                db.disableConfig(it.id)
+                VpnController.removeWireGuardProxy(it.id)
+            }
+            return
+        }
+        val config = try {
+            val bytes = WireguardConfigFileManager.read(File(path))
+            Config.parse(ByteArrayInputStream(bytes))
+        } catch (e: Exception) {
+            Logger.e(LOG_TAG_PROXY, "Config parse failure for wg config: $path", e)
+            return
+        }
+        if (config == null) {
+            Logger.e(LOG_TAG_PROXY, "err loading wg config: $path, invalid config")
+            // TODO: delete the warp config from the wireguard directory, now part of rpn proxy
+            // below code should be removed post v055o
+            val isWarpConfig = it.id == WARP_ID && it.name == WARP_NAME
+            val isSecWarpConfig = it.id == SEC_WARP_ID && it.name == SEC_WARP_NAME
+            if (isWarpConfig || isSecWarpConfig) {
+                deleteConfig(it.id)
+            }
+            return
+        }
+        if (configs.none { i -> i.getId() == it.id }) {
+            val c =
+                Config.Builder()
+                    .setId(it.id)
+                    .setName(it.name)
+                    .setInterface(config.getInterface())
+                    .addPeers(config.getPeers())
+                    .build()
+            Logger.d(LOG_TAG_PROXY, "read wg config: ${it.id}, ${it.name}")
+            configs.add(c)
+        }
+    }
+
     suspend fun load(forceRefresh: Boolean): Int = withContext(Dispatchers.IO) {
         // migration: old encrypted wg configs to plain text files.
         // must run before any config read so that the rest of this always uses plaintext files
@@ -110,47 +156,7 @@ object WireguardManager : KoinComponent {
         val m = db.getWgConfigs().map { it.toImmutable() }
         mappings = CopyOnWriteArraySet(m)
         for (it in mappings) {
-            val path = it.configPath
-            // Convert any remaining encrypted files (e.g., after a downgrade/upgrade cycle)
-            // to plaintext before parsing. Missing or undecryptable files are marked inactive.
-            if (!ensurePlaintextConfigFile(path)) {
-                Logger.w(LOG_TAG_PROXY, "wg config missing or undecryptable: $path")
-                if (it.isActive) {
-                    val inactive = it.copy(isActive = false, oneWireGuard = false)
-                    mappings.remove(it)
-                    mappings.add(inactive)
-                    db.disableConfig(it.id)
-                    VpnController.removeWireGuardProxy(it.id)
-                }
-                continue
-            }
-            val config = try {
-                val bytes = WireguardConfigFileManager.read(File(path))
-                Config.parse(ByteArrayInputStream(bytes))
-            } catch (e: Exception) {
-                Logger.e(LOG_TAG_PROXY, "Config parse failure for wg config: $path", e)
-                continue
-            }
-            if (config == null) {
-                Logger.e(LOG_TAG_PROXY, "err loading wg config: $path, invalid config")
-                // TODO: delete the warp config from the wireguard directory, now part of rpn proxy
-                // below code should be removed post v055o
-                if ((it.id == WARP_ID && it.name == WARP_NAME) || (it.id == SEC_WARP_ID && it.name == SEC_WARP_NAME)) {
-                    deleteConfig(it.id)
-                }
-                continue
-            }
-            if (configs.none { i -> i.getId() == it.id }) {
-                val c =
-                    Config.Builder()
-                        .setId(it.id)
-                        .setName(it.name)
-                        .setInterface(config.getInterface())
-                        .addPeers(config.getPeers())
-                        .build()
-                Logger.d(LOG_TAG_PROXY, "read wg config: ${it.id}, ${it.name}")
-                configs.add(c)
-            }
+            loadMapping(it)
         }
         // Recovery path above (and any other non-disableConfig deactivation) can leave the
         // persisted proxy provider stuck at WIREGUARD with no config actually active; clear it

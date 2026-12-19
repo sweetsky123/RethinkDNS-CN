@@ -307,6 +307,111 @@ class SubscriptionCheckWorker(
      *
      * Returns null when no expiry can be determined from any source.
      */
+    private suspend fun handleEntitlementQueryResult(
+        result: QueryEntitlementResult,
+        purchase: PurchaseDetail,
+        accountId: String,
+        deviceId: String,
+        mname: String
+    ): Long? {
+        return when (result) {
+            is QueryEntitlementResult.Success -> handleEntitlementSuccess(result.purchase, purchase, mname)
+            is QueryEntitlementResult.Unauthorized -> {
+                Logger.e(LOG_IAB, "$TAG; $mname: 401 on entitlement query; posting auth error to UI")
+                InAppBillingHandler.handleUnauthorized401(
+                    operation = ServerApiError.Operation.ACKNOWLEDGE,
+                    accountId = accountId,
+                    deviceId  = deviceId
+                )
+                null
+            }
+            is QueryEntitlementResult.Conflict -> {
+                Logger.w(LOG_IAB, "$TAG; $mname: 409 conflict on entitlement query " +
+                        "for token=${purchase.purchaseToken.take(8)}; skipping expiry resolution")
+                null
+            }
+            is QueryEntitlementResult.Failure -> {
+                Logger.w(LOG_IAB, "$TAG; $mname: server business error on entitlement query " +
+                        "for token=${purchase.purchaseToken.take(8)}; skipping expiry resolution (local billing expiry is authority)")
+                handleEntitlementQueryFailure(result.linkedPurchaseId, accountId, deviceId, purchase, mname)
+                null
+            }
+            is QueryEntitlementResult.Expired -> {
+                // Server has authoritatively confirmed the subscription is expired.
+                // Return a timestamp in the past so the worker treats this purchase
+                // as expired and proceeds with the consume / expiry flow.
+                Logger.w(LOG_IAB, "$TAG; $mname: server confirmed subscription expired " +
+                        "for token=${purchase.purchaseToken.take(8)}; returning expired timestamp")
+                System.currentTimeMillis() - 1L
+            }
+            is QueryEntitlementResult.Transient -> {
+                // Network/transient failure — server was not reached.
+                // Fall through without an expiry; the worker will retry on the next cycle.
+                Logger.w(LOG_IAB, "$TAG; $mname: transient failure (network/timeout) on entitlement query " +
+                        "for token=${purchase.purchaseToken.take(8)}; will retry on next cycle")
+                null
+            }
+        }
+    }
+
+    private suspend fun handleEntitlementQueryFailure(
+        linkedPurchaseId: String?,
+        accountId: String,
+        deviceId: String,
+        purchase: PurchaseDetail,
+        mname: String
+    ) {
+        // If the server included a linkedPurchaseId, the revoked purchase may have been
+        // superseded by an older one that is still valid. Attempt to reactivate it so
+        // the user is not left in a broken state.
+        val linked = linkedPurchaseId
+        if (!linked.isNullOrBlank()) {
+            Logger.i(LOG_IAB, "$TAG; $mname: linkedPurchaseId present for " +
+                    "token=${purchase.purchaseToken.take(8)}; attempting reactivation of " +
+                    "linkedToken=${linked.take(8)}")
+            try {
+                RpnProxyManager.tryReactivateLinkedPurchase(accountId, deviceId, linked)
+            } catch (e: Exception) {
+                Logger.e(LOG_IAB, "$TAG; $mname: tryReactivateLinkedPurchase threw for " +
+                        "linkedToken=${linked.take(8)}: ${e.message}", e)
+            }
+        }
+    }
+
+    private suspend fun handleEntitlementSuccess(
+        updated: PurchaseDetail,
+        purchase: PurchaseDetail,
+        mname: String
+    ): Long? {
+        if (updated.payload.isNotEmpty()) {
+            Logger.i(LOG_IAB, "$TAG; $mname: server entitlement received, storing " +
+                    "for token=${purchase.purchaseToken.take(8)}")
+            RpnProxyManager.storeWinEntitlement(updated.payload)
+            // also update the SubscriptionStatus table
+            val current = subscriptionStatusRepository.getByPurchaseToken(purchase.purchaseToken)
+            if (current != null) {
+                subscriptionStatusRepository.updateDeveloperPayload(
+                    current.id, updated.payload, System.currentTimeMillis()
+                )
+                if (updated.expiryTime > 0L && updated.expiryTime != Long.MAX_VALUE) {
+                    subscriptionStatusRepository.updateBillingExpiry(
+                        current.id, updated.expiryTime, System.currentTimeMillis()
+                    )
+                    subscriptionStatusRepository.updateAccountExpiry(
+                        current.id, updated.expiryTime, System.currentTimeMillis()
+                    )
+                }
+            }
+        }
+        val serverExpiry = updated.expiryTime
+        if (serverExpiry > 0L && serverExpiry != Long.MAX_VALUE) {
+            Logger.d(LOG_IAB, "$TAG; $mname: using server-queried expiry=$serverExpiry " +
+                    "for token=${purchase.purchaseToken.take(8)}")
+            return serverExpiry
+        }
+        return null
+    }
+
     private suspend fun resolveEntitlementExpiry(purchase: PurchaseDetail): Long? {
         val mname = "resolveEntitlementExpiry"
 
@@ -338,84 +443,11 @@ class SubscriptionCheckWorker(
             if (accountId.isNotEmpty() && purchase.purchaseToken.isNotEmpty() && deviceId.isNotEmpty()) {
                 Logger.d(LOG_IAB, "$TAG; $mname: tunnel entitlement unavailable, querying server entitlement " +
                         "for token=${purchase.purchaseToken.take(8)}")
-                when (val result = billingBackendClient.queryEntitlement(
+                val result = billingBackendClient.queryEntitlement(
                     accountId, deviceId, purchase, purchase.purchaseToken
-                )) {
-                    is QueryEntitlementResult.Success -> {
-                        val updated = result.purchase
-                        if (updated.payload.isNotEmpty()) {
-                            Logger.i(LOG_IAB, "$TAG; $mname: server entitlement received, storing " +
-                                    "for token=${purchase.purchaseToken.take(8)}")
-                            RpnProxyManager.storeWinEntitlement(updated.payload)
-                            // also update the SubscriptionStatus table
-                            val current = subscriptionStatusRepository.getByPurchaseToken(purchase.purchaseToken)
-                            if (current != null) {
-                                subscriptionStatusRepository.updateDeveloperPayload(
-                                    current.id, updated.payload, System.currentTimeMillis()
-                                )
-                                if (updated.expiryTime > 0L && updated.expiryTime != Long.MAX_VALUE) {
-                                    subscriptionStatusRepository.updateBillingExpiry(
-                                        current.id, updated.expiryTime, System.currentTimeMillis()
-                                    )
-                                    subscriptionStatusRepository.updateAccountExpiry(
-                                        current.id, updated.expiryTime, System.currentTimeMillis()
-                                    )
-                                }
-                            }
-                        }
-                        val serverExpiry = updated.expiryTime
-                        if (serverExpiry > 0L && serverExpiry != Long.MAX_VALUE) {
-                            Logger.d(LOG_IAB, "$TAG; $mname: using server-queried expiry=$serverExpiry " +
-                                    "for token=${purchase.purchaseToken.take(8)}")
-                            return serverExpiry
-                        }
-                    }
-                    is QueryEntitlementResult.Unauthorized -> {
-                        Logger.e(LOG_IAB, "$TAG; $mname: 401 on entitlement query; posting auth error to UI")
-                        InAppBillingHandler.handleUnauthorized401(
-                            operation = ServerApiError.Operation.ACKNOWLEDGE,
-                            accountId = accountId,
-                            deviceId  = deviceId
-                        )
-                    }
-                    is QueryEntitlementResult.Conflict -> {
-                        Logger.w(LOG_IAB, "$TAG; $mname: 409 conflict on entitlement query " +
-                                "for token=${purchase.purchaseToken.take(8)}; skipping expiry resolution")
-                    }
-                    is QueryEntitlementResult.Failure -> {
-                        Logger.w(LOG_IAB, "$TAG; $mname: server business error on entitlement query " +
-                                "for token=${purchase.purchaseToken.take(8)}; skipping expiry resolution (local billing expiry is authority)")
-                        // If the server included a linkedPurchaseId, the revoked purchase may have been
-                        // superseded by an older one that is still valid. Attempt to reactivate it so
-                        // the user is not left in a broken state.
-                        val linked = result.linkedPurchaseId
-                        if (!linked.isNullOrBlank()) {
-                            Logger.i(LOG_IAB, "$TAG; $mname: linkedPurchaseId present for " +
-                                    "token=${purchase.purchaseToken.take(8)}; attempting reactivation of " +
-                                    "linkedToken=${linked.take(8)}")
-                            try {
-                                RpnProxyManager.tryReactivateLinkedPurchase(accountId, deviceId, linked)
-                            } catch (e: Exception) {
-                                Logger.e(LOG_IAB, "$TAG; $mname: tryReactivateLinkedPurchase threw for " +
-                                        "linkedToken=${linked.take(8)}: ${e.message}", e)
-                            }
-                        }
-                    }
-                    is QueryEntitlementResult.Expired -> {
-                        // Server has authoritatively confirmed the subscription is expired.
-                        // Return a timestamp in the past so the worker treats this purchase
-                        // as expired and proceeds with the consume / expiry flow.
-                        Logger.w(LOG_IAB, "$TAG; $mname: server confirmed subscription expired " +
-                                "for token=${purchase.purchaseToken.take(8)}; returning expired timestamp")
-                        return System.currentTimeMillis() - 1L
-                    }
-                    is QueryEntitlementResult.Transient -> {
-                        // Network/transient failure — server was not reached.
-                        // Fall through without an expiry; the worker will retry on the next cycle.
-                        Logger.w(LOG_IAB, "$TAG; $mname: transient failure (network/timeout) on entitlement query " +
-                                "for token=${purchase.purchaseToken.take(8)}; will retry on next cycle")
-                    }
-                }
+                )
+                val resolved = handleEntitlementQueryResult(result, purchase, accountId, deviceId, mname)
+                if (resolved != null) return resolved
             } else {
                 Logger.w(LOG_IAB, "$TAG; $mname: accountId, purchaseToken or did empty, skipping server query " +
                         "(accountIdEmpty=${accountId.isEmpty()}, purchaseTokenEmpty=${purchase.purchaseToken.isEmpty()}, didEmpty=${deviceId.isEmpty()})")

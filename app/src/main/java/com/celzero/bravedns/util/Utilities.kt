@@ -260,7 +260,11 @@ object Utilities {
         // inputs shorter than 2 chars would throw StringIndexOutOfBoundsException.
         if (
             countryCode == null ||
-            countryCode.length != 2 ||
+            countryCode.length != 2
+        ) {
+            return UNKNOWN_COUNTRY_FLAG
+        }
+        if (
             countryCode[0] !in 'A'..'Z' ||
             countryCode[1] !in 'A'..'Z'
         ) {

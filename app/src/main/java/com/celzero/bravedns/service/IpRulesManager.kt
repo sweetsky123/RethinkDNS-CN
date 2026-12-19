@@ -728,11 +728,9 @@ object IpRulesManager : KoinComponent {
         // Remove the last part of the IP address if it is 0
         // 192.x.y.0 => 192.x.y.*; 192.x.0.* => 192.x.*.*
         for (i in (ipParts.size - 1) downTo 0) {
-            if (ipParts[i] == "*") {
-                continue
-            } else if (ipParts[i] == "0") {
+            if (ipParts[i] == "0") {
                 ipParts[i] = "*"
-            } else {
+            } else if (ipParts[i] != "*") {
                 break
             }
         }

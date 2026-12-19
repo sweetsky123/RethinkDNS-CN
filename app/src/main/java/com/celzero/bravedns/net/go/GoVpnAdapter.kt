@@ -1603,6 +1603,7 @@ class GoVpnAdapter : KoinComponent {
                     "useOnlyOnSsid: $useOnlyOnSsid, ssidMatch: $ssidMatch, ssid: $ssid, canResume: $canResume, wg-ssids: $configuredSsids"
             )
             val stats = getProxyStatusById(id).first
+            val isSsidMismatch = isMobileActive || !ssidMatch
             if (stats == Backend.TPU && canResume) {
                 // if the proxy is paused, then resume it
                 // this is needed when the tunnel is reconnected and the proxies are paused
@@ -1626,7 +1627,7 @@ class GoVpnAdapter : KoinComponent {
                     "wireguard proxy paused",
                     "Wireguard proxy with id $id paused, reason: mobile data"
                 )
-            } else if (useOnlyOnSsid && !canResume && (isMobileActive || !ssidMatch)) {
+            } else if (useOnlyOnSsid && !canResume && isSsidMismatch) {
                 // when the ssidEnabled is set and the ssid does not match
                 val res = pauseWireguard(id)
                 Logger.i(LOG_TAG_VPN, "$TAG paused proxy (ssid): $id, res: $res")
@@ -1810,13 +1811,9 @@ class GoVpnAdapter : KoinComponent {
             } else {
                 var re: RpnServer? = null
                 val kids = tunnel.proxies.rpn().win().kids()
-                if (kids.len() > 0) {
-                    for (i in 0 until kids.len()) {
-                        val r = kids.get(i)
-                        if (r.key == id) {
-                            re = r
-                        }
-                    }
+                for (i in 0 until kids.len()) {
+                    val r = kids.get(i)
+                    if (r.key == id) re = r
                 }
                 re
             }

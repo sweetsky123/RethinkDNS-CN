@@ -356,6 +356,16 @@ class BackupAgent(val context: Context, workerParams: WorkerParameters) :
         }
     }
 
+    private fun zipFile(file: String, out: ZipOutputStream, buffer: ByteArray) {
+        BufferedInputStream(FileInputStream(file), BUFFER_SIZE).use { origin ->
+            out.putNextEntry(ZipEntry(getFileNameFromPath(file)))
+            var count: Int
+            while (origin.read(buffer).also { count = it } != -1) {
+                out.write(buffer, 0, count)
+            }
+        }
+    }
+
     private fun zip(files: List<String>, zipDirectory: String): Boolean {
         val outputFileName = zipDirectory + File.separator + TEMP_ZIP_FILE_NAME
         Logger.d(LOG_TAG_BACKUP_RESTORE, "files: $files, output: $outputFileName")
@@ -363,13 +373,7 @@ class BackupAgent(val context: Context, workerParams: WorkerParameters) :
             ZipOutputStream(BufferedOutputStream(FileOutputStream(outputFileName))).use { out ->
                 val buffer = ByteArray(BUFFER_SIZE)
                 for (file in files) {
-                    BufferedInputStream(FileInputStream(file), BUFFER_SIZE).use { origin ->
-                        out.putNextEntry(ZipEntry(getFileNameFromPath(file)))
-                        var count: Int
-                        while (origin.read(buffer).also { count = it } != -1) {
-                            out.write(buffer, 0, count)
-                        }
-                    }
+                    zipFile(file, out, buffer)
                     Logger.d(LOG_TAG_BACKUP_RESTORE, "$file added to zip")
                 }
             }

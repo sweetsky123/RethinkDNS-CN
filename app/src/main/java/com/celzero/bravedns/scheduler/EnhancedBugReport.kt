@@ -155,19 +155,7 @@ object EnhancedBugReport : KoinComponent {
             Log.d(LOG_TAG_BUG_REPORT, "zipping ${files.size} non-empty tombstone file(s)")
 
             ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
-                files.forEach { file ->
-                    try {
-                        FileInputStream(file).use { fis ->
-                            zos.putNextEntry(ZipEntry(file.name))
-                            fis.copyTo(zos)
-                            zos.closeEntry()
-                        }
-                    } catch (_: FileNotFoundException) {
-                        Log.e(LOG_TAG_BUG_REPORT, "file vanished: ${file.name}")
-                    } catch (e: Exception) {
-                        Log.e(LOG_TAG_BUG_REPORT, "err adding ${file.name} to zip: ${e.message}")
-                    }
-                }
+                addFilesToZip(zos, files)
             }
             Log.i(LOG_TAG_BUG_REPORT, "zip created: ${zipFile.absolutePath}")
         } catch (e: FileNotFoundException) {
@@ -176,6 +164,26 @@ object EnhancedBugReport : KoinComponent {
             Log.e(LOG_TAG_BUG_REPORT, "zip: ZipException: ${e.message}")
         } catch (e: Exception) {
             Log.e(LOG_TAG_BUG_REPORT, "zip: unexpected error: ${e.message}")
+        }
+    }
+
+    private fun addFilesToZip(zos: ZipOutputStream, files: Array<File>) {
+        files.forEach { file ->
+            addFileToZip(zos, file)
+        }
+    }
+
+    private fun addFileToZip(zos: ZipOutputStream, file: File) {
+        try {
+            FileInputStream(file).use { fis ->
+                zos.putNextEntry(ZipEntry(file.name))
+                fis.copyTo(zos)
+                zos.closeEntry()
+            }
+        } catch (_: FileNotFoundException) {
+            Log.e(LOG_TAG_BUG_REPORT, "file vanished: ${file.name}")
+        } catch (e: Exception) {
+            Log.e(LOG_TAG_BUG_REPORT, "err adding ${file.name} to zip: ${e.message}")
         }
     }
 

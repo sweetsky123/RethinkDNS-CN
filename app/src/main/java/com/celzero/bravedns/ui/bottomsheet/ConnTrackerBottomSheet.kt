@@ -369,12 +369,9 @@ class ConnTrackerBottomSheet : BaseBottomSheetDialogFragment(), KoinComponent {
                 )
         }
 
-        if (
-            info?.message?.isEmpty() == true &&
-                info?.duration == 0 &&
-                info?.downloadBytes == 0L &&
-                info?.uploadBytes == 0L
-        ) {
+        val noMessageOrDuration = info?.message?.isEmpty() == true && info?.duration == 0 &&
+            info?.downloadBytes == 0L
+        if (noMessageOrDuration && info?.uploadBytes == 0L) {
             b.bsConnSummaryDetailLl.visibility = View.GONE
             b.bsConnConnTypeSecondary.visibility = View.VISIBLE
             b.bsConnConnTypeSecondary.text = b.bsConnConnType.text

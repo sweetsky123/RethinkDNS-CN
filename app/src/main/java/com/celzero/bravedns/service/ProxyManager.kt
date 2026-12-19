@@ -324,6 +324,15 @@ object ProxyManager : KoinComponent {
         }
     }
 
+    private fun isSameMappingKey(
+        it: ProxyAppMapTuple,
+        uid: Int,
+        packageName: String,
+        entry: ProxyAppMapTuple
+    ): Boolean {
+        return it.uid == uid && it.packageName == packageName && it.proxyId == entry.proxyId
+    }
+
     private suspend fun updateAppLocked(uid: Int, packageName: String) {
         // filter only entries with a different uid; these are the stale ones
         val m = pamSet.filter { it.packageName == packageName && it.uid != uid }.toSet()
@@ -346,7 +355,7 @@ object ProxyManager : KoinComponent {
         val oldUid = m.first().uid
 
         m.forEach { entry ->
-            if (pamSet.any { it.uid == uid && it.packageName == packageName && it.proxyId == entry.proxyId && it != entry }) {
+            if (pamSet.any { isSameMappingKey(it, uid, packageName, entry) && it != entry }) {
                 db.deleteMapping(uid, packageName, entry.proxyId)
             }
         }

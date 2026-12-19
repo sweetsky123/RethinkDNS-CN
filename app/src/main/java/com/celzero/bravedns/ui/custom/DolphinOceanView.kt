@@ -394,7 +394,8 @@ class DolphinOceanView @JvmOverloads constructor(
     }
 
     private fun ensureRunning() {
-        if (running || !started || !isAttachedToWindow || windowVisibility != VISIBLE) return
+        val shouldNotRun = running || !started || !isAttachedToWindow
+        if (shouldNotRun || windowVisibility != VISIBLE) return
         running = true
         lastFrameNanos = 0L
         postInvalidateOnAnimation()
@@ -936,33 +937,35 @@ class DolphinOceanView @JvmOverloads constructor(
     private fun updateAndDrawSplash(canvas: Canvas, dtSec: Float) {
         val gravity = density * SPLASH_GRAVITY_DP_PER_S2
         for (d in droplets) {
-            if (!d.active) continue
-            d.ageMs += dtSec * 1000f
-            if (d.ageMs >= d.lifeMs) {
-                d.active = false
-                continue
+            if (d.active) {
+                d.ageMs += dtSec * 1000f
+                if (d.ageMs >= d.lifeMs) {
+                    d.active = false
+                } else {
+                    d.vy += gravity * dtSec
+                    d.x += d.vx * dtSec
+                    d.y += d.vy * dtSec
+                    val progress = d.ageMs / d.lifeMs
+                    dropletPaint.alpha = (d.maxAlpha * (1f - progress)).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(d.x, d.y, d.radius, dropletPaint)
+                }
             }
-            d.vy += gravity * dtSec
-            d.x += d.vx * dtSec
-            d.y += d.vy * dtSec
-            val progress = d.ageMs / d.lifeMs
-            dropletPaint.alpha = (d.maxAlpha * (1f - progress)).toInt().coerceIn(0, 255)
-            canvas.drawCircle(d.x, d.y, d.radius, dropletPaint)
         }
 
         ripplePaint.strokeWidth = density * RIPPLE_STROKE_DP
         for (r in ripples) {
-            if (!r.active) continue
-            r.ageMs += dtSec * 1000f
-            if (r.ageMs >= RIPPLE_LIFE_MS) {
-                r.active = false
-                continue
+            if (r.active) {
+                r.ageMs += dtSec * 1000f
+                if (r.ageMs >= RIPPLE_LIFE_MS) {
+                    r.active = false
+                } else {
+                    val progress = r.ageMs / RIPPLE_LIFE_MS
+                    val rx = dolphinSize * lerp(RIPPLE_START_FRACTION, RIPPLE_END_FRACTION, progress)
+                    val ry = rx * SHADOW_ASPECT * 0.6f
+                    ripplePaint.alpha = (RIPPLE_MAX_ALPHA * (1f - progress)).toInt().coerceIn(0, 255)
+                    canvas.drawOval(r.x - rx, surfaceY - ry, r.x + rx, surfaceY + ry, ripplePaint)
+                }
             }
-            val progress = r.ageMs / RIPPLE_LIFE_MS
-            val rx = dolphinSize * lerp(RIPPLE_START_FRACTION, RIPPLE_END_FRACTION, progress)
-            val ry = rx * SHADOW_ASPECT * 0.6f
-            ripplePaint.alpha = (RIPPLE_MAX_ALPHA * (1f - progress)).toInt().coerceIn(0, 255)
-            canvas.drawOval(r.x - rx, surfaceY - ry, r.x + rx, surfaceY + ry, ripplePaint)
         }
     }
 
@@ -997,17 +1000,18 @@ class DolphinOceanView @JvmOverloads constructor(
 
     private fun updateAndDrawBubbles(canvas: Canvas, dtSec: Float) {
         for (b in bubbles) {
-            if (!b.active) continue
-            b.ageMs += dtSec * 1000f
-            if (b.ageMs >= b.lifeMs || b.y < surfaceY) {
-                b.active = false
-                continue
+            if (b.active) {
+                b.ageMs += dtSec * 1000f
+                if (b.ageMs >= b.lifeMs || b.y < surfaceY) {
+                    b.active = false
+                } else {
+                    b.y -= b.riseSpeed * dtSec
+                    val progress = b.ageMs / b.lifeMs
+                    bubblePaint.strokeWidth = b.radius * 0.5f
+                    bubblePaint.alpha = (b.maxAlpha * (1f - progress)).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(b.x, b.y, b.radius, bubblePaint)
+                }
             }
-            b.y -= b.riseSpeed * dtSec
-            val progress = b.ageMs / b.lifeMs
-            bubblePaint.strokeWidth = b.radius * 0.5f
-            bubblePaint.alpha = (b.maxAlpha * (1f - progress)).toInt().coerceIn(0, 255)
-            canvas.drawCircle(b.x, b.y, b.radius, bubblePaint)
         }
     }
 

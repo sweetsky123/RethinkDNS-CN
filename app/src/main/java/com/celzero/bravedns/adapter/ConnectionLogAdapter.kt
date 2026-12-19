@@ -341,10 +341,12 @@ class ConnectionLogAdapter(private val context: Context) :
                     if (!isActive) return@withContext
                     b.connectionDataUsage.text = ""
                     b.connectionDelay.text = ""
-                    if (
+                    val hasEmptySummaryData =
                         log.duration == 0 &&
                         log.downloadBytes == 0L &&
-                        log.uploadBytes == 0L &&
+                        log.uploadBytes == 0L
+                    if (
+                        hasEmptySummaryData &&
                         log.message.isEmpty()
                     ) {
                         var hasMinSummary = false

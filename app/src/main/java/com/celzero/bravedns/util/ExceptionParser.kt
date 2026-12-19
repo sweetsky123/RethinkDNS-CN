@@ -235,34 +235,36 @@ object ExceptionParser {
                 if (goroutineCount > MAX_GOROUTINE_BLOCKS) break
                 inGoroutine = true
                 i++
-                continue
-            }
-            if (inGoroutine) {
-                if (createdBy == null && GO_CREATED_BY_LINE.matchEntire(line.trim()) != null) {
-                    createdBy = lines.getOrNull(i + 1)
-                        ?.let { GO_CREATED_BY_FILE_LINE.matchEntire(it) }
-                        ?.let { shortenPkg("${it.groupValues[1]}:${it.groupValues[2]}") }
-                    if (createdBy != null) i++
-                    i++
-                    continue
-                }
-                val func = GO_FUNC_LINE.matchEntire(line)
-                if (func != null && i + 1 < lines.size) {
-                    val file = GO_FILE_LINE.matchEntire(lines[i + 1])
-                    if (file != null) {
-                        frames.add(
-                            ParsedFrame(
-                                function = func.groupValues[1].trim(),
-                                file = file.groupValues[1],
-                                line = file.groupValues[2].toIntOrNull() ?: LINE_UNKNOWN,
+            } else if (inGoroutine && createdBy == null && GO_CREATED_BY_LINE.matchEntire(line.trim()) != null) {
+                createdBy = lines.getOrNull(i + 1)
+                    ?.let { GO_CREATED_BY_FILE_LINE.matchEntire(it) }
+                    ?.let { shortenPkg("${it.groupValues[1]}:${it.groupValues[2]}") }
+                if (createdBy != null) i++
+                i++
+            } else {
+                if (inGoroutine) {
+                    val func = GO_FUNC_LINE.matchEntire(line)
+                    if (func != null && i + 1 < lines.size) {
+                        val file = GO_FILE_LINE.matchEntire(lines[i + 1])
+                        if (file != null) {
+                            frames.add(
+                                ParsedFrame(
+                                    function = func.groupValues[1].trim(),
+                                    file = file.groupValues[1],
+                                    line = file.groupValues[2].toIntOrNull() ?: LINE_UNKNOWN,
+                                )
                             )
-                        )
-                        i += 2
-                        continue
+                            i += 2
+                        } else {
+                            i++
+                        }
+                    } else {
+                        i++
                     }
+                } else {
+                    i++
                 }
             }
-            i++
         }
         if (frames.isEmpty()) return null
         return GoDump(frames, createdBy)
@@ -291,25 +293,22 @@ object ExceptionParser {
         val frames = ArrayList<ParsedFrame>()
 
         for (line in raw.lineSequence()) {
-            if (line.isBlank()) continue
-
-            val at = JAVA_AT_LINE.matchEntire(line)
-            if (at != null) {
-                val (qualifiedClass, method, location) = at.destructured
-                val (file, lineNo) = parseLocation(location)
-                frames.add(ParsedFrame("$qualifiedClass.$method", file, lineNo))
-                continue
-            }
-
-            // Header detection: only the first plausible header is used as the message.
-            // Non-frame, non-header lines (timestamps, `Token:`, `Caused by:`, `... N more`)
-            // are ignored here and preserved in raw.
-            if (message == null) {
-                val header = JAVA_HEADER.matchEntire(line.trim())
-                if (header != null) {
-                    val cls = header.groupValues[1]
-                    val msg = header.groupValues[2]
-                    message = if (msg.isBlank()) cls else "$cls: $msg"
+            if (!line.isBlank()) {
+                val at = JAVA_AT_LINE.matchEntire(line)
+                if (at != null) {
+                    val (qualifiedClass, method, location) = at.destructured
+                    val (file, lineNo) = parseLocation(location)
+                    frames.add(ParsedFrame("$qualifiedClass.$method", file, lineNo))
+                } else if (message == null) {
+                    // Header detection: only the first plausible header is used as the message.
+                    // Non-frame, non-header lines (timestamps, `Token:`, `Caused by:`, `... N more`)
+                    // are ignored here and preserved in raw.
+                    val header = JAVA_HEADER.matchEntire(line.trim())
+                    if (header != null) {
+                        val cls = header.groupValues[1]
+                        val msg = header.groupValues[2]
+                        message = if (msg.isBlank()) cls else "$cls: $msg"
+                    }
                 }
             }
         }

@@ -153,6 +153,37 @@ class BackupHelper private constructor() {
             }
         }
 
+        private fun unzipEntry(zis: ZipInputStream, destinationDir: File, ze: ZipEntry): ZipEntry? {
+            val filename: String = ze.name
+            val outFile = File(destinationDir, filename)
+
+            // verify that the output path of the archive entry stays within the
+            // destination directory; skip the entry otherwise
+            if (filename.isNullOrEmpty() ||
+                !outFile.canonicalPath.startsWith(destinationDir.canonicalPath + File.separator)
+            ) {
+                Logger.w(Logger.LOG_TAG_BACKUP_RESTORE, "skipping unsafe zip entry: $filename")
+                zis.closeEntry()
+                return zis.nextEntry
+            }
+
+            val baos = ByteArrayOutputStream()
+            val buffer = ByteArray(1024)
+            var count: Int
+            val fout = FileOutputStream(outFile)
+
+            // reading and writing
+            while (zis.read(buffer).also { r -> count = r } != -1) {
+                baos.write(buffer, 0, count)
+                val bytes = baos.toByteArray()
+                fout.write(bytes)
+                baos.reset()
+            }
+            fout.close()
+            zis.closeEntry()
+            return zis.nextEntry
+        }
+
         fun unzip(inputStream: InputStream?, path: String): Boolean {
             var zis: ZipInputStream? = null
             try {
@@ -160,35 +191,7 @@ class BackupHelper private constructor() {
                 var ze: ZipEntry? = zis.nextEntry
                 val destinationDir = File(path)
                 while (ze != null) {
-                    val filename: String = ze.name
-                    val outFile = File(destinationDir, filename)
-
-                    // verify that the output path of the archive entry stays within the
-                    // destination directory; skip the entry otherwise
-                    if (filename.isNullOrEmpty() ||
-                        !outFile.canonicalPath.startsWith(destinationDir.canonicalPath + File.separator)
-                    ) {
-                        Logger.w(Logger.LOG_TAG_BACKUP_RESTORE, "skipping unsafe zip entry: $filename")
-                        zis.closeEntry()
-                        ze = zis.nextEntry
-                        continue
-                    }
-
-                    val baos = ByteArrayOutputStream()
-                    val buffer = ByteArray(1024)
-                    var count: Int
-                    val fout = FileOutputStream(outFile)
-
-                    // reading and writing
-                    while (zis.read(buffer).also { r -> count = r } != -1) {
-                        baos.write(buffer, 0, count)
-                        val bytes = baos.toByteArray()
-                        fout.write(bytes)
-                        baos.reset()
-                    }
-                    fout.close()
-                    zis.closeEntry()
-                    ze = zis.nextEntry
+                    ze = unzipEntry(zis, destinationDir, ze)
                 }
             } catch (e: Exception) {
                 Logger.w(Logger.LOG_TAG_BACKUP_RESTORE, "err unzipping backup: ${e.message}", e)

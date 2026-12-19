@@ -83,9 +83,8 @@ class LogExportWorker(context: Context, workerParams: WorkerParameters) :
                 var offset = 0
                 var totalRows = 0
                 var lastId = 0
-                while (true) {
-                    val chunk = logDb.getLogsChunked(lastId, CHUNK_SIZE, offset)
-                    if (chunk.isEmpty()) break
+                var chunk = logDb.getLogsChunked(lastId, CHUNK_SIZE, offset)
+                while (chunk.isNotEmpty()) {
                     lastId = chunk.lastOrNull()?.id ?: lastId
                     for (log in chunk) {
                         val safeMessage = log.message.replace("\n", "\\n").replace("\r", "\\r")
@@ -104,6 +103,7 @@ class LogExportWorker(context: Context, workerParams: WorkerParameters) :
 
                     // Exit early if last chunk was smaller than requested (no more rows)
                     if (chunk.size < CHUNK_SIZE) break
+                    chunk = logDb.getLogsChunked(lastId, CHUNK_SIZE, offset)
                 }
 
                 writer.flush()

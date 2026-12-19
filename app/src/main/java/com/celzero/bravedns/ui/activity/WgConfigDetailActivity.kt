@@ -1471,7 +1471,8 @@ class WgConfigDetailActivity : BaseActivity(R.layout.activity_wg_detail) {
             permissionErrorLayout.visibility = View.GONE
         }
 
-        if (sw.isChecked && hasConfiguredSsids && hasPermissions && !isLocationEnabled) {
+        val showLocationError = sw.isChecked && hasConfiguredSsids && hasPermissions
+        if (showLocationError && !isLocationEnabled) {
             Logger.vv(LOG_TAG_UI, "Showing location error layout")
             locationErrorLayout.visibility = View.VISIBLE
         } else {

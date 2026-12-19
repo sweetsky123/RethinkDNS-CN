@@ -286,7 +286,9 @@ class RpnRemoteServiceBottomSheet : BaseBottomSheetDialogFragment() {
     private fun pollStatus() {
         stopPolling()
         statusPollJob = viewLifecycleOwner.lifecycleScope.launch {
-            while (isActive && isAdded && running.isNotEmpty() && !isTransitioning) {
+            while (true) {
+                val canPoll = isActive && isAdded && running.isNotEmpty()
+                if (!canPoll || isTransitioning) break
                 val keys = running.keys.toList()
                 val statuses = withContext(Dispatchers.IO) {
                     keys.associateWith { VpnController.remoteServiceStatus(it) }

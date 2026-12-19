@@ -180,7 +180,11 @@ internal constructor(
         // for blocklist as it is already marked as blocked
         if (transaction.id == Backend.BlockAll || transaction.id == Backend.Block) {
             // TODO: rdata should be either empty / 0.0.0.0 / ::0 / -- for block all
-            if (transaction.response.isNotEmpty() && transaction.response != UNSPECIFIED_IP_IPV4 && transaction.response != UNSPECIFIED_IP_IPV6 && transaction.response != EMPTY_RESPONSE) {
+            val hasNonEmptyResponse =
+                transaction.response.isNotEmpty() &&
+                    transaction.response != UNSPECIFIED_IP_IPV4 &&
+                    transaction.response != UNSPECIFIED_IP_IPV6
+            if (hasNonEmptyResponse && transaction.response != EMPTY_RESPONSE) {
                 Logger.w(
                     LOG_TAG_VPN,
                     "id is BlockAll, but rdata is not empty: ${transaction.response} for ${transaction.qName}"

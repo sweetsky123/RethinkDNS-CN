@@ -141,6 +141,83 @@ class DownloadWatcher(val context: Context, workerParameters: WorkerParameters) 
         }
     }
 
+    private data class DownloadCheckOutcome(
+        val failureReason: String?,
+        val removeId: Boolean,
+        val totalBytes: Long,
+        val downloadedBytes: Long
+    )
+
+    private fun checkDownloadId(context: Context, downloadManager: DownloadManager, downloadID: Long): DownloadCheckOutcome {
+        val query = DownloadManager.Query()
+        query.setFilterById(downloadID)
+        val cursor = downloadManager.query(query)
+        if (cursor == null) {
+            Logger.i(LOG_TAG_DOWNLOAD, "status is $downloadID cursor null")
+            return DownloadCheckOutcome(
+                context.getString(R.string.download_err_system_manager), false, 0L, 0L
+            )
+        }
+        var totalBytesOut = 0L
+        var downloadedBytesOut = 0L
+        try {
+            val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+            val downloadedIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+
+            if (statusIdx == -1) {
+                Logger.i(LOG_TAG_DOWNLOAD, "status is $downloadID column index -1")
+                return DownloadCheckOutcome(
+                    context.getString(R.string.download_err_system_manager), false, 0L, 0L
+                )
+            }
+
+            if (!cursor.moveToFirst()) {
+                Logger.d(LOG_TAG_DOWNLOAD, "cursor empty")
+                return DownloadCheckOutcome(
+                    context.getString(R.string.download_err_system_manager), false, 0L, 0L
+                )
+            }
+
+            val status = cursor.getInt(statusIdx)
+            val reason = if (reasonIdx != -1) cursor.getInt(reasonIdx) else -1
+            val downloaded = if (downloadedIdx != -1) cursor.getLong(downloadedIdx) else 0L
+            val total = if (totalIdx != -1) cursor.getLong(totalIdx) else -1L
+
+            Logger.d(LOG_TAG_DOWNLOAD, "onReceive status $status $downloadID, reason $reason, progress $downloaded/$total")
+
+            if (total > 0) {
+                totalBytesOut += total
+                downloadedBytesOut += downloaded
+            }
+
+            return when (Interpreter.classify(status)) {
+                Interpreter.SUCCESS -> DownloadCheckOutcome(null, true, totalBytesOut, downloadedBytesOut)
+                Interpreter.CONTINUE -> {
+                    // still downloading / paused / pending; keep waiting
+                    DownloadCheckOutcome(null, false, totalBytesOut, downloadedBytesOut)
+                }
+                else -> {
+                    Logger.d(
+                        LOG_TAG_DOWNLOAD,
+                        "download status failure for $downloadID, $reason"
+                    )
+                    DownloadCheckOutcome(
+                        context.getString(Interpreter.reasonToResId(reason)), false, totalBytesOut, downloadedBytesOut
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Logger.e(LOG_TAG_DOWNLOAD, "failure download: ${e.message}", e)
+            return DownloadCheckOutcome(
+                context.getString(R.string.download_err_internal), false, totalBytesOut, downloadedBytesOut
+            )
+        } finally {
+            cursor.close()
+        }
+    }
+
     private fun checkForDownload(
         context: Context,
         downloadIds: MutableList<Long>?,
@@ -156,72 +233,16 @@ class DownloadWatcher(val context: Context, workerParameters: WorkerParameters) 
 
         while (downloadIdsIterator?.hasNext() == true) {
             val downloadID = downloadIdsIterator.next()
-            val query = DownloadManager.Query()
-            query.setFilterById(downloadID)
-            val cursor = downloadManager.query(query)
-            if (cursor == null) {
-                Logger.i(LOG_TAG_DOWNLOAD, "status is $downloadID cursor null")
+            val outcom = checkDownloadId(context, downloadManager, downloadID)
+            totalBytes += outcom.totalBytes
+            downloadedBytes += outcom.downloadedBytes
+            if (outcom.failureReason != null) {
                 anyFailed = true
-                failureReason = context.getString(R.string.download_err_system_manager)
+                failureReason = outcom.failureReason ?: ""
                 break
             }
-
-            try {
-                val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                val downloadedIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-
-                if (statusIdx == -1) {
-                    Logger.i(LOG_TAG_DOWNLOAD, "status is $downloadID column index -1")
-                    anyFailed = true
-                    failureReason = context.getString(R.string.download_err_system_manager)
-                    break
-                }
-
-                if (cursor.moveToFirst()) {
-                    val status = cursor.getInt(statusIdx)
-                    val reason = if (reasonIdx != -1) cursor.getInt(reasonIdx) else -1
-                    val downloaded = if (downloadedIdx != -1) cursor.getLong(downloadedIdx) else 0L
-                    val total = if (totalIdx != -1) cursor.getLong(totalIdx) else -1L
-
-                    Logger.d(LOG_TAG_DOWNLOAD, "onReceive status $status $downloadID, reason $reason, progress $downloaded/$total")
-
-                    if (total > 0) {
-                        totalBytes += total
-                        downloadedBytes += downloaded
-                    }
-
-                    when (Interpreter.classify(status)) {
-                        Interpreter.SUCCESS -> {
-                            downloadIdsIterator.remove()
-                        }
-                        Interpreter.FAILURE -> {
-                            Logger.d(
-                                LOG_TAG_DOWNLOAD,
-                                "download status failure for $downloadID, $reason"
-                            )
-                            anyFailed = true
-                            failureReason = context.getString(Interpreter.reasonToResId(reason))
-                            break
-                        }
-                        Interpreter.CONTINUE -> {
-                            // still downloading / paused / pending; keep waiting
-                        }
-                    }
-                } else {
-                    Logger.d(LOG_TAG_DOWNLOAD, "cursor empty")
-                    anyFailed = true
-                    failureReason = context.getString(R.string.download_err_system_manager)
-                    break
-                }
-            } catch (e: Exception) {
-                Logger.e(LOG_TAG_DOWNLOAD, "failure download: ${e.message}", e)
-                anyFailed = true
-                failureReason = context.getString(R.string.download_err_internal)
-                break
-            } finally {
-                cursor.close()
+            if (outcom.removeId) {
+                downloadIdsIterator.remove()
             }
         }
 

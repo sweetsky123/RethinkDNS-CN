@@ -200,7 +200,8 @@ class WgHopAdapter(
 
         private fun updatePropertiesChip(config: Config) {
             val mapping = WireguardManager.getConfigFilesById(config.getId()) ?: return
-            if (!mapping.isCatchAll && !mapping.isLockdown && !mapping.useOnlyOnMetered && !mapping.ssidEnabled) {
+            val isPlainMapping = !mapping.isCatchAll && !mapping.isLockdown && !mapping.useOnlyOnMetered
+            if (isPlainMapping && !mapping.ssidEnabled) {
                 b.chipProperties.visibility = View.GONE
                 return
             }

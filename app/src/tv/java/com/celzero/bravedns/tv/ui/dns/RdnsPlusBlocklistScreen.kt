@@ -207,11 +207,10 @@ fun RdnsPlusBlocklistScreen(navController: NavController? = null) {
             }
             if (inFlight == null) {
                 val terminal = list.lastOrNull()
-                if (terminal != null &&
+                val isFailedOrCancelled = terminal != null &&
                     (terminal.state == WorkInfo.State.FAILED ||
-                        terminal.state == WorkInfo.State.CANCELLED) &&
-                    !suppressed
-                ) {
+                        terminal.state == WorkInfo.State.CANCELLED)
+                if (isFailedOrCancelled && !suppressed) {
                     downloadError = persistentState.lastDownloadFailureReason
                         .ifBlank { "Blocklist download failed." }
                     WorkManager.getInstance(context).pruneWork()
@@ -227,9 +226,9 @@ fun RdnsPlusBlocklistScreen(navController: NavController? = null) {
     // Auto-start the first-run download unless the previous attempt
     // failed or the user cancelled.
     LaunchedEffect(uiState, downloadError, suppressed) {
-        if (uiState is RdnsPlusUiState.NeedsDownload &&
-            downloadError == null && !busy && !suppressed
-        ) {
+        val needsDownload = uiState is RdnsPlusUiState.NeedsDownload &&
+            downloadError == null && !busy
+        if (needsDownload && !suppressed) {
             busy = true
             RdnsPlusBlocklistStore.startDownload()
             busy = false

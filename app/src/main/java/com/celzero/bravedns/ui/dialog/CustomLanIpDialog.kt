@@ -296,8 +296,12 @@ class CustomLanIpDialog(
             // Validate IP + prefix pairs; only allow private/ULA ranges
             if (!validateIpv4WithPrefix(gatewayV4, gatewayV4Prefix) ||
                 !validateIpv6WithPrefix(gatewayV6, gatewayV6Prefix) ||
-                !validateIpv4WithPrefix(routerV4, routerV4Prefix) ||
-                !validateIpv6WithPrefix(routerV6, routerV6Prefix) ||
+                !validateIpv4WithPrefix(routerV4, routerV4Prefix)
+            ) {
+                showError(context.getString(R.string.custom_lan_ip_validation_error))
+                return
+            }
+            if (!validateIpv6WithPrefix(routerV6, routerV6Prefix) ||
                 !validateIpv4WithPrefix(dnsV4, dnsV4Prefix) ||
                 !validateIpv6WithPrefix(dnsV6, dnsV6Prefix)
             ) {

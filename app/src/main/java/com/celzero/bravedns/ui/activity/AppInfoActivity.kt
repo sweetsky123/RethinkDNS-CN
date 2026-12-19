@@ -1357,9 +1357,8 @@ class AppInfoActivity : BaseActivity(R.layout.activity_app_details) {
         tempAllowTickerJob = lifecycleScope.launch(Dispatchers.Main) {
             while (isActive) {
                 delay(TEMP_ALLOW_TICK_INTERVAL_MS)
-                if (tempAllowExpiryMs <= 0L) break
-                if (System.currentTimeMillis() >= tempAllowExpiryMs) {
-                    onTempAllowExpiredOrDisabled()
+                if (tempAllowExpiryMs <= 0L || System.currentTimeMillis() >= tempAllowExpiryMs) {
+                    if (tempAllowExpiryMs > 0L) onTempAllowExpiredOrDisabled()
                     break
                 }
                 renderTempAllowLabel()

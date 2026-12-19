@@ -179,29 +179,28 @@ class NetLogBatcher<T, V>(
             for (tracklsn in signal) {
                 if (tracklsn < lsn) {
                     logd("expired signal skip $tracklsn < $lsn")
-                    continue
-                }
-                // do not honor the signal for 'l' if a[l] is empty
-                // this can happen if the signal for 'l' is processed
-                // after the fact that 'l' has been swapped out by 'batch'
-                val b = batches.get()
-                val u = updates.get()
-                if (b.isEmpty() && u.isEmpty()) {
-                    logd("signal continue, empty buf; cur: $lsn / track: $tracklsn")
-                    continue
                 } else {
-                    logd("signal sleep $waitms ms, cur: $lsn / track: $tracklsn")
-                }
+                    // do not honor the signal for 'l' if a[l] is empty
+                    // this can happen if the signal for 'l' is processed
+                    // after the fact that 'l' has been swapped out by 'batch'
+                    val b = batches.get()
+                    val u = updates.get()
+                    if (b.isEmpty() && u.isEmpty()) {
+                        logd("signal continue, empty buf; cur: $lsn / track: $tracklsn")
+                    } else {
+                        logd("signal sleep $waitms ms, cur: $lsn / track: $tracklsn")
 
-                // wait for 'batch' to dispatch
-                delay(waitms.milliseconds)
-                logd("signal wait over, sz(b: ${b.size}, u: ${u.size}) / cur(${lsn}), track(${tracklsn})")
+                        // wait for 'batch' to dispatch
+                        delay(waitms.milliseconds)
+                        logd("signal wait over, sz(b: ${b.size}, u: ${u.size}) / cur(${lsn}), track(${tracklsn})")
 
-                // 'l' is the current buffer, that is, 'l == i',
-                // and 'batch' hasn't dispatched it,
-                // but time's up...
-                if (lsn == tracklsn) {
-                    txswap("signal-timeout")
+                        // 'l' is the current buffer, that is, 'l == i',
+                        // and 'batch' hasn't dispatched it,
+                        // but time's up...
+                        if (lsn == tracklsn) {
+                            txswap("signal-timeout")
+                        }
+                    }
                 }
             }
         }

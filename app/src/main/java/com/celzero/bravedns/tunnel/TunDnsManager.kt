@@ -488,7 +488,8 @@ object TunDnsManager: KoinComponent {
             defaultTid
         }
 
-        if ((uid == INVALID_UID || uid == AndroidUidConfig.ANDROID.uid || uid == AndroidUidConfig.DNS.uid) && !isOriginInternal) {
+        val isDefaultUid = uid == INVALID_UID || uid == AndroidUidConfig.ANDROID.uid || uid == AndroidUidConfig.DNS.uid
+        if (isDefaultUid && !isOriginInternal) {
             val tid = if (FirewallManager.isAppExcludedFromProxy(uid)) {
                 fallbackTid
             } else {

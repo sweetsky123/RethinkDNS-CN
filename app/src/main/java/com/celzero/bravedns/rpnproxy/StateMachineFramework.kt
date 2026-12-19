@@ -115,81 +115,7 @@ abstract class StateMachine<S : State, E : Event, D : Any>(
             val transition = findValidTransition(currentState, event)
 
             if (transition != null) {
-                // Check guard condition
-                if (transition.guard(event, currentData)) {
-                    try {
-                        // Update data if provided
-                        newData?.let { _data.value = it }
-
-                        // Execute action BEFORE transitioning state so that:
-                        // 1. External observers (collectors on currentState) always
-                        //    find machine data that has been fully populated by the
-                        //    action (DB writes, updateData calls, etc.).
-                        // 2. If the action reads stateMachine.getCurrentState(),
-                        //    it sees the previous state this is fine for logging
-                        //    and avoids a stale-data window for observers.
-                        // If the action throws, we do NOT transition state at all.
-                        try {
-                            transition.action(event, _data.value)
-                        } catch (actionError: Exception) {
-                            // The action may have already committed partial side-effects
-                            // (DB writes, launched coroutines) before throwing.  These
-                            // persist despite the state not changing.  Action authors
-                            // must ensure idempotency or do the risky work last.
-                            Logger.w(LOG_IAB,
-                                "$tag: Action failed, aborting transition ${currentState.name}->${transition.toState.name}; " +
-                                "state unchanged.  Partial action side-effects may have persisted: ${actionError.message}")
-                            throw actionError
-                        }
-
-                        // Action succeeded, now transition state.
-                        _currentState.value = transition.toState
-
-                        // Record successful transition
-                        recordTransition(
-                            TransitionRecord(
-                                fromState = currentState,
-                                toState = transition.toState,
-                                event = event,
-                                success = true
-                            )
-                        )
-
-                        // Clear any previous errors
-                        _lastError.value = null
-                        Logger.i(
-                            LOG_IAB,
-                            "$tag: State transition: ${currentState.name} -> ${transition.toState.name}"
-                        )
-
-                        // Notify subclass
-                        onStateChanged(currentState, transition.toState, event)
-
-                    } catch (e: Exception) {
-                        val errorMessage = "Action failed during transition: ${e.message}"
-                        Logger.e(LOG_IAB, "$tag: $errorMessage", e)
-
-                        // Record failed transition
-                        recordTransition(
-                            TransitionRecord(
-                                fromState = currentState,
-                                toState = transition.toState,
-                                event = event,
-                                success = false,
-                                error = errorMessage
-                            )
-                        )
-
-                        _lastError.value = errorMessage
-                        onTransitionFailed(currentState, event, errorMessage)
-                    }
-                } else {
-                    Logger.w(
-                        LOG_IAB,
-                        "$tag: Guard condition failed for event: ${event.name} in state: ${currentState.name}"
-                    )
-                    onInvalidTransition(currentState, event)
-                }
+                handleTransition(event, newData, currentState, currentData, transition)
             } else {
                 Logger.w(
                     LOG_IAB,
@@ -204,6 +130,98 @@ abstract class StateMachine<S : State, E : Event, D : Any>(
             _lastError.value = errorMessage
             onTransitionFailed(_currentState.value, event, errorMessage)
         }
+    }
+
+    private suspend fun handleTransition(
+        event: E,
+        newData: D?,
+        currentState: S,
+        currentData: D?,
+        transition: Transition<S, E>
+    ) {
+        // Check guard condition
+        if (transition.guard(event, currentData)) {
+            try {
+                applyTransitionAction(event, newData, currentState, transition)
+            } catch (e: Exception) {
+                val errorMessage = "Action failed during transition: ${e.message}"
+                Logger.e(LOG_IAB, "$tag: $errorMessage", e)
+
+                // Record failed transition
+                recordTransition(
+                    TransitionRecord(
+                        fromState = currentState,
+                        toState = transition.toState,
+                        event = event,
+                        success = false,
+                        error = errorMessage
+                    )
+                )
+
+                _lastError.value = errorMessage
+                onTransitionFailed(currentState, event, errorMessage)
+            }
+        } else {
+            Logger.w(
+                LOG_IAB,
+                "$tag: Guard condition failed for event: ${event.name} in state: ${currentState.name}"
+            )
+            onInvalidTransition(currentState, event)
+        }
+    }
+
+    private suspend fun applyTransitionAction(
+        event: E,
+        newData: D?,
+        currentState: S,
+        transition: Transition<S, E>
+    ) {
+        // Update data if provided
+        newData?.let { _data.value = it }
+
+        // Execute action BEFORE transitioning state so that:
+        // 1. External observers (collectors on currentState) always
+        //    find machine data that has been fully populated by the
+        //    action (DB writes, updateData calls, etc.).
+        // 2. If the action reads stateMachine.getCurrentState(),
+        //    it sees the previous state this is fine for logging
+        //    and avoids a stale-data window for observers.
+        // If the action throws, we do NOT transition state at all.
+        try {
+            transition.action(event, _data.value)
+        } catch (actionError: Exception) {
+            // The action may have already committed partial side-effects
+            // (DB writes, launched coroutines) before throwing.  These
+            // persist despite the state not changing.  Action authors
+            // must ensure idempotency or do the risky work last.
+            Logger.w(LOG_IAB,
+                "$tag: Action failed, aborting transition ${currentState.name}->${transition.toState.name}; " +
+                "state unchanged.  Partial action side-effects may have persisted: ${actionError.message}")
+            throw actionError
+        }
+
+        // Action succeeded, now transition state.
+        _currentState.value = transition.toState
+
+        // Record successful transition
+        recordTransition(
+            TransitionRecord(
+                fromState = currentState,
+                toState = transition.toState,
+                event = event,
+                success = true
+            )
+        )
+
+        // Clear any previous errors
+        _lastError.value = null
+        Logger.i(
+            LOG_IAB,
+            "$tag: State transition: ${currentState.name} -> ${transition.toState.name}"
+        )
+
+        // Notify subclass
+        onStateChanged(currentState, transition.toState, event)
     }
 
     /**
