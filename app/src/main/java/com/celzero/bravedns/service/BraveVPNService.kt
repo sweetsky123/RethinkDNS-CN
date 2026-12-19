@@ -2733,10 +2733,10 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Network
 
     private fun interestingNetworkChanges(
         old: ConnectionMonitor.UnderlyingNetworks? = underlyingNetworks,
-        _new: ConnectionMonitor.UnderlyingNetworks? = null,
+        newNet: ConnectionMonitor.UnderlyingNetworks? = null,
         aux: OverlayNetworks = overlayNetworks
     ): NetworkChanges {
-        var new = _new
+        var new = newNet
         // when old and new are null, no changes
         if (old == null && new == null) {
             logd("tun: old and new nws are null")
